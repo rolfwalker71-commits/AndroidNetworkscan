@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- links from the router (centre) to the devices -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="3.5" android:strokeLineCap="round"
+        android:pathData="M54,54 L32,36 M54,54 L76,36 M54,54 L79,70 M54,54 L31,70" />
+    <!-- devices -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M26.5,36 a5.5,5.5 0 1 0 11,0 a5.5,5.5 0 1 0 -11,0 Z M70.5,36 a5.5,5.5 0 1 0 11,0 a5.5,5.5 0 1 0 -11,0 Z M73.5,70 a5.5,5.5 0 1 0 11,0 a5.5,5.5 0 1 0 -11,0 Z M25.5,70 a5.5,5.5 0 1 0 11,0 a5.5,5.5 0 1 0 -11,0 Z" />
+    <!-- router -->
+    <path android:fillColor="#4FD1A5"
+        android:pathData="M45,54 a9,9 0 1 0 18,0 a9,9 0 1 0 -18,0 Z" />
+</vector>

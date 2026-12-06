@@ -1,0 +1,15 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+.kotlin/
+.claude/
+# signing – never commit
+keystore.properties
+*.jks
+*.keystore
+
+# built APKs live on the GitHub release
+apk/*.apk

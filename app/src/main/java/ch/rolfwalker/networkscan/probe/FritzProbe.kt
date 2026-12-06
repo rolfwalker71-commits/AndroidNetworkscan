@@ -73,7 +73,7 @@ object FritzProbe {
                 XmlLite.parse(get(client(net, trust, null), "$base/tr64desc.xml"))
             } catch (e: Exception) {
                 log("tr64desc.xml: FEHLER ${msg(e)}")
-                log("→ In der Fritz!Box prüfen: Heimnetz → Netzwerk → Netzwerkeinstellungen → «Zugriff für Anwendungen zulassen».")
+                log("→ Mögliche Ursachen: (1) Android 17 blockiert das lokale Netz ohne Berechtigung (TCP läuft dann in einen Timeout), (2) in der Fritz!Box ist «Zugriff für Anwendungen zulassen» (Heimnetz → Netzwerk → Netzwerkeinstellungen) aus.")
                 return@withContext active
             }
             log("TLS-Zertifikat SHA-256 ${trust.fingerprint?.take(23)}… ${if (trust.pinnedNew) "(neu gemerkt)" else "(stimmt mit dem gemerkten überein)"}")
@@ -156,7 +156,9 @@ object FritzProbe {
         val req = Request.Builder().url("$base$ctl").header("SoapAction", "$type#$action").post(body.toRequestBody(SOAP)).build()
         c.newCall(req).execute().use { r ->
             val text = r.body.string()
-            if (r.code == 401) throw IOException("HTTP 401: Benutzer oder Passwort falsch")
+            if (r.code == 401) {
+                throw IOException("HTTP 401 (${challenge(r.header("WWW-Authenticate"))}): Benutzer oder Passwort falsch, oder dem Benutzer fehlt das Recht «FRITZ!Box-Einstellungen»")
+            }
             val doc = runCatching { XmlLite.parse(text) }.getOrNull()
             if (!r.isSuccessful) {
                 val code = doc?.find("errorCode")?.text?.trim()
@@ -205,6 +207,13 @@ object FritzProbe {
         } catch (e: Exception) {
             log("Mesh-JSON nicht lesbar (${msg(e)}). Anfang: ${body.take(300)}")
         }
+    }
+
+    /** Scheme, realm, qop and algorithm of a WWW-Authenticate header (the nonce is left out). */
+    private fun challenge(h: String?): String {
+        if (h == null) return "kein WWW-Authenticate-Header"
+        val p = Regex("(\\w+)=(?:\"([^\"]*)\"|([^,\\s]*))").findAll(h).associate { it.groupValues[1].lowercase() to (it.groups[2]?.value ?: it.groupValues[3]) }
+        return "${h.substringBefore(' ')} realm=${p["realm"]} qop=${p["qop"]} algorithm=${p["algorithm"] ?: "MD5"}"
     }
 
     private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull ?: "?"

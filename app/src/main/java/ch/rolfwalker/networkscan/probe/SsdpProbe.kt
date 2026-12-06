@@ -40,6 +40,7 @@ object SsdpProbe {
                 }
                 try { send("ssdp:all"); send("upnp:rootdevice") } catch (e: Exception) {
                     log("M-SEARCH senden fehlgeschlagen: ${e.javaClass.simpleName}: ${e.message}")
+                    if (e.message?.contains("EPERM") == true) log("→ EPERM bei UDP/Multicast ist das typische Zeichen der gesperrten Zugriffe aufs lokale Netz (Android 17).")
                     return@withContext emptySet()
                 }
                 val start = System.currentTimeMillis()

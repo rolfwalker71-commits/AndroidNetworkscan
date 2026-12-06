@@ -28,6 +28,7 @@ object MdnsProbe {
     )
     private const val CHUNK = 4
     private const val BROWSE_MS = 3000L
+    private const val PERMISSION_DENIED = 7   // NsdManager.FAILURE_PERMISSION_DENIED (newer than our compile-time constants)
 
     private data class Svc(val name: String, val type: String, val ips: List<String>, val port: Int, val txt: String)
 
@@ -38,6 +39,7 @@ object MdnsProbe {
         val found = ConcurrentHashMap<String, Svc>()
         val seen = ConcurrentHashMap.newKeySet<String>()
         val resolves = java.util.Collections.synchronizedList(mutableListOf<Job>())
+        val failures = ConcurrentHashMap<Int, Int>()
         val scope = this
         try {
             for (chunk in TYPES.chunked(CHUNK)) {
@@ -52,7 +54,7 @@ object MdnsProbe {
                         override fun onServiceLost(info: NsdServiceInfo) {}
                         override fun onDiscoveryStopped(serviceType: String) { stopped[i].complete(Unit) }
                         override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                            log("  $type: Suche konnte nicht starten (Code $errorCode)")
+                            failures.merge(errorCode, 1, Int::plus)
                             stopped[i].complete(Unit)
                         }
                         override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) { stopped[i].complete(Unit) }
@@ -63,7 +65,9 @@ object MdnsProbe {
                         log("  $t: ${e.javaClass.simpleName}: ${e.message}"); stopped[i].complete(Unit)
                     }
                 }
-                delay(BROWSE_MS)
+                delay(300)
+                if (failures.containsKey(PERMISSION_DENIED)) break   // every further search would be refused as well
+                delay(BROWSE_MS - 300)
                 listeners.forEach { runCatching { nsd.stopServiceDiscovery(it) } }
                 withTimeoutOrNull(1500) { stopped.forEach { it.await() } }
             }
@@ -74,6 +78,9 @@ object MdnsProbe {
         val all = found.values.sortedWith(compareBy({ it.ips.firstOrNull()?.let(::ipKey) ?: Long.MAX_VALUE }, { it.name.lowercase() }))
         exec.shutdown()
         val ips = all.flatMap { it.ips }.toSet()
+        failures.forEach { (code, n) ->
+            log("$n Suche(n) abgelehnt: Code $code" + if (code == PERMISSION_DENIED) " = FAILURE_PERMISSION_DENIED (Zugriff aufs lokale Netz fehlt)" else "")
+        }
         log("${seen.size} Dienste gefunden, ${all.size} aufgelöst, ${ips.size} Geräte")
         if (seen.size > all.size) log("  (nicht aufgelöste Dienste: Zeitüberschreitung oder nur IPv6)")
         all.forEach { log("  ${(it.ips.firstOrNull() ?: "?").padEnd(15)} ${it.name} · ${it.type}:${it.port}${if (it.txt.isNotEmpty()) " · ${it.txt}" else ""}") }

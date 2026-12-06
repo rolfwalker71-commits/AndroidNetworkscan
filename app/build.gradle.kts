@@ -22,8 +22,8 @@ android {
         // 34: NsdManager.registerServiceInfoCallback (parallel mDNS resolve) without legacy fallback code
         minSdk = 34
         targetSdk = 36
-        versionCode = 2026120601
-        versionName = "0.1.0"
+        versionCode = 2026120602
+        versionName = "0.1.1"
         // In-app update: latest GitHub release of this repository
         buildConfigField("String", "UPDATE_API", "\"https://api.github.com/repos/rolfwalker71-commits/AndroidNetworkscan/releases/latest\"")
     }

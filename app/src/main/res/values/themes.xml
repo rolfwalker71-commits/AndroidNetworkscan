@@ -2,5 +2,8 @@
 <resources>
     <style name="Theme.Networkscan" parent="android:Theme.DeviceDefault.DayNight">
         <item name="android:windowBackground">@android:color/background_dark</item>
+        <!-- Compose draws its own top bar -->
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
     </style>
 </resources>

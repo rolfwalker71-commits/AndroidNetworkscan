@@ -10,6 +10,20 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.Inet4Address
 
+/**
+ * Android 17 blocks LAN traffic unless the runtime permission ACCESS_LOCAL_NETWORK (group NEARBY_DEVICES) is granted:
+ * TCP connects time out, UDP/multicast sends fail with EPERM, NsdManager reports FAILURE_PERMISSION_DENIED (7).
+ * Only the router's DNS on port 53 stays reachable. The OS only knows the permission from API 37 on.
+ */
+object LocalNet {
+    const val PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
+    const val WARNING = "WARNUNG: Zugriff aufs lokale Netz ist nicht erlaubt. Android 17 blockiert dann TCP (Timeout), UDP/Multicast (EPERM) und mDNS (Code 7); Ergebnisse sind unvollständig."
+
+    fun required() = android.os.Build.VERSION.SDK_INT >= 37
+    fun granted(ctx: Context) =
+        !required() || androidx.core.content.ContextCompat.checkSelfPermission(ctx, PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+}
+
 data class NetSnapshot(
     val network: Network?,
     val isWifi: Boolean,
@@ -67,6 +81,11 @@ object NetInfo {
             (caps?.transportInfo as? WifiInfo)?.let { w ->
                 add("WLAN: ${band(w.frequency)} (${w.frequency} MHz) · Signal ${w.rssi} dBm · TX ${w.txLinkSpeedMbps} / RX ${w.rxLinkSpeedMbps} Mbit/s · ${standard(w.wifiStandard)}")
             }
+            add("Zugriff aufs lokale Netz (ACCESS_LOCAL_NETWORK): " + when {
+                !LocalNet.required() -> "vom System nicht verlangt (API ${android.os.Build.VERSION.SDK_INT})"
+                LocalNet.granted(ctx) -> "erlaubt"
+                else -> "FEHLT"
+            })
             add("Sweep-Bereich: ${subnetHosts(s).size} Adressen")
             add("/proc/net/arp: ${arp()}")
             add("ip neigh: ${neigh()}")

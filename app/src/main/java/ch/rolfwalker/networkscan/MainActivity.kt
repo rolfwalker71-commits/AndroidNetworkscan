@@ -3,11 +3,17 @@ package ch.rolfwalker.networkscan
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -75,6 +81,10 @@ private fun ProbeScreen() {
     val steps = remember { Step.entries.associateWith { StepState() } }
     val found = remember { mutableStateMapOf<Step, Set<String>>() }
 
+    var localNet by remember { mutableStateOf(LocalNet.granted(ctx)) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { localNet = LocalNet.granted(ctx) }
+    LifecycleResumeEffect(Unit) { localNet = LocalNet.granted(ctx); onPauseOrDispose { } }
+
     LaunchedEffect(Unit) {
         val s = NetInfo.snapshot(ctx)
         gatewayHint = s.gateway?.hostAddress.orEmpty()
@@ -94,6 +104,7 @@ private fun ProbeScreen() {
         val log: Log = { st.lines.add(it) }
         try {
             val snap = NetInfo.snapshot(ctx)
+            if (step != Step.NET && !LocalNet.granted(ctx)) log(LocalNet.WARNING)
             when (step) {
                 Step.NET -> NetInfo.describe(ctx, snap).forEach(log)
                 Step.FRITZ -> {
@@ -131,6 +142,24 @@ private fun ProbeScreen() {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { UpdateSection() }
+            if (!localNet) item {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Zugriff aufs lokale Netz nötig", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Android 17 sperrt Verbindungen zu Geräten im Heimnetz, solange die Berechtigung «Geräte in der Nähe» / lokales Netz fehlt. " +
+                                "Ohne sie findet kein Scan etwas und die Fritz!Box antwortet nicht.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { permLauncher.launch(LocalNet.PERMISSION) }) { Text("Erlauben") }
+                            OutlinedButton(onClick = {
+                                ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                            }) { Text("App-Einstellungen") }
+                        }
+                    }
+                }
+            }
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

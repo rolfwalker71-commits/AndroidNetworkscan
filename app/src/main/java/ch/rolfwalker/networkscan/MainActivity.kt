@@ -35,6 +35,12 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.ArrowBack
+import ch.rolfwalker.networkscan.ui.PlaceBar
+import androidx.compose.foundation.layout.Column
+import ch.rolfwalker.networkscan.ui.tools.ToolId
+import ch.rolfwalker.networkscan.ui.tools.ToolsScreen
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -73,6 +79,7 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val title: String, val icon: ImageVector) {
     DEVICES("Geräte", Icons.Default.Home),
     TOPOLOGY("Topologie", Icons.Default.Share),
+    TOOLS("Tools", Icons.Default.Build),
     SETTINGS("Einstellungen", Icons.Default.Settings),
 }
 
@@ -81,10 +88,12 @@ private enum class Tab(val title: String, val icon: ImageVector) {
 private fun AppRoot(model: AppModel) {
     val ctx = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Tab.DEVICES) }
+    var tool by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (tab == Tab.SETTINGS) "Einstellungen & Diagnose" else "Netzwerkscan") },
+                title = { Text(when { tab == Tab.SETTINGS -> "Einstellungen & Diagnose"; tab == Tab.TOOLS && tool != null -> ToolId.valueOf(tool!!).title; tab == Tab.TOOLS -> "Netzwerktools"; else -> "Netzwerkscan" }) },
+                navigationIcon = { if (tab == Tab.TOOLS && tool != null) IconButton(onClick = { tool = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Zurück") } },
                 actions = {
                     if (tab == Tab.DEVICES && model.inv.devices.isNotEmpty()) {
                         IconButton(onClick = { shareCsv(ctx, model.inv) }) { Icon(Icons.Default.Send, contentDescription = "CSV teilen") }
@@ -100,10 +109,15 @@ private fun AppRoot(model: AppModel) {
             }
         },
     ) { pad ->
-        when (tab) {
-            Tab.DEVICES -> DevicesScreen(model, Modifier.padding(pad))
-            Tab.TOPOLOGY -> TopologyScreen(model, Modifier.padding(pad))
-            Tab.SETTINGS -> SettingsScreen(model, Modifier.padding(pad))
+        Column(Modifier.padding(pad)) {
+            if (tab == Tab.DEVICES || tab == Tab.TOPOLOGY) PlaceBar(model)
+            val body = Modifier.weight(1f)
+            when (tab) {
+                Tab.DEVICES -> DevicesScreen(model, body)
+                Tab.TOPOLOGY -> TopologyScreen(model, body)
+                Tab.TOOLS -> ToolsScreen(model, body, tool) { tool = it }
+                Tab.SETTINGS -> SettingsScreen(model, body)
+            }
         }
     }
 }

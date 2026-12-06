@@ -211,6 +211,24 @@ object FritzProbe {
             FritzData(hosts, mesh, RouterInfo(model, fw, wanType, down, up), notes)
         }
 
+    /** An authenticated TR-064 connection for the live tools (called repeatedly, so the services are looked up once). */
+    class Session internal constructor(private val c: OkHttpClient, private val base: String, private val services: Map<String, String>) {
+        fun call(short: String, action: String): Map<String, String> {
+            val type = "urn:dslforum-org:service:$short"
+            val ctl = services[type] ?: throw IOException("Dienst $short wird nicht angeboten")
+            return soap(c, base, ctl, type, action, emptyMap())
+        }
+    }
+
+    suspend fun open(ctx: Context, net: Network?, host: String, user: String, pass: String): Session = withContext(Dispatchers.IO) {
+        if (host.isBlank() || user.isBlank() || pass.isBlank()) throw IOException("Fritz!Box-Zugang fehlt (Einstellungen)")
+        val base = "https://$host:$TR_PORT"
+        val trust = TofuTrust(pins(ctx), "$host:$TR_PORT")
+        val desc = try { XmlLite.parse(get(client(net, trust, null), "$base/tr64desc.xml")) }
+        catch (e: Exception) { throw IOException("Fritz!Box nicht erreichbar (${msg(e)})") }
+        Session(client(net, trust, DigestAuthenticator(user, pass)), base, desc.all("service").associate { it.text("serviceType") to it.text("controlURL") })
+    }
+
     /** Schema 8.x: nodes[] with node_interfaces[] (mac_address) and node_links[] (node_1_uid, node_2_uid). */
     private fun parseMesh(body: String): Mesh {
         val root = json.parseToJsonElement(body).jsonObject

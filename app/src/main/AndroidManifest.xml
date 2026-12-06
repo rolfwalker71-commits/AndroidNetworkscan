@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Android 17: local network protection. Not enforced below targetSdk 37; name to be verified against the final docs. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Wi-Fi analysis; the scan never derives a location -->
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
 
     <!-- Cleartext is needed for UPnP device descriptions (plain HTTP on the LAN). Router logins only ever go over HTTPS. -->
     <application
@@ -31,5 +34,14 @@
         </activity>
 
         <receiver android:name=".update.InstallReceiver" android:exported="false" />
+
+        <receiver android:name=".widget.LatencyWidget" android:exported="false" android:label="Netzwerkscan: Latenz">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_latency_info" />
+        </receiver>
+        <receiver android:name=".widget.WolWidget" android:exported="false" android:label="Netzwerkscan: Aufwecken">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_wol_info" />
+        </receiver>
     </application>
 </manifest>

@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
@@ -15,6 +17,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import ch.rolfwalker.networkscan.inventory.BRAND_COLORS
+import ch.rolfwalker.networkscan.inventory.BRAND_COLOR_LOGOS
+import ch.rolfwalker.networkscan.inventory.BRAND_COLOR_LOGOS_ON_LIGHT_TILE
 import ch.rolfwalker.networkscan.inventory.BRAND_LOGOS
 import ch.rolfwalker.networkscan.inventory.Device
 import androidx.compose.foundation.layout.aspectRatio
@@ -76,17 +80,44 @@ object Cards {
     )
 }
 
-/** Brand logo (tinted to the theme), or a letter badge when the brand has no logo; nothing if the maker is unknown. */
+/** Original colour logo, else the monochrome vector (tinted to the theme), else a letter badge; nothing if the maker is unknown. */
 @Composable
 fun BrandBadge(d: Device, size: Dp, modifier: Modifier = Modifier) {
+    val colorLogo = BRAND_COLOR_LOGOS[d.brandKey]
     val logo = BRAND_LOGOS[d.brandKey]
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         when {
+            colorLogo != null -> ColorLogo(colorLogo, d.brandKey, d.vendor, size)
             logo != null -> Icon(painterResource(logo), contentDescription = d.vendor, Modifier.size(size * 0.8f), tint = brandTint(d.brandKey))
             d.vendor.isNotBlank() -> Box(Modifier.size(size * 0.8f).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                 Text(d.vendor.first().uppercase(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
         }
+    }
+}
+
+/**
+ * Untinted original logo. Square marks use 80 % of the badge, wide word marks the full width (height follows the aspect ratio).
+ * Dark logos get a light rounded tile in the dark theme, where they would otherwise vanish.
+ */
+@Composable
+private fun ColorLogo(@DrawableRes res: Int, key: String, description: String, size: Dp) {
+    val painter = painterResource(res)
+    val aspect = painter.intrinsicSize.let { if (it.height > 0f) it.width / it.height else 1f }
+    val wide = aspect > 1.6f
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val tile = darkTheme && key in BRAND_COLOR_LOGOS_ON_LIGHT_TILE
+    val inner = if (tile) size * 0.78f else if (wide) size else size * 0.8f
+    val image = @Composable {
+        Image(
+            painter, contentDescription = description, contentScale = ContentScale.Fit,
+            modifier = if (wide) Modifier.width(inner).aspectRatio(aspect) else Modifier.size(inner),
+        )
+    }
+    if (tile) {
+        Box(Modifier.clip(RoundedCornerShape(size * 0.18f)).background(Color(0xFFF4F4F6)).padding(size * 0.1f)) { image() }
+    } else {
+        image()
     }
 }
 

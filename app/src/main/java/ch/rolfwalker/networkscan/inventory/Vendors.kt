@@ -76,8 +76,8 @@ object Vendors {
         Def("ring", "Ring", null, "^ring[-_ ]"),
         Def("homeassistant", "Home Assistant", null, "homeassistant|^ha[-_]"),
         Def("openwrt", "OpenWrt", null, "openwrt"),
-        Def("", "AVM", "avm", "^fritz|^avm"),
-        Def("", "Eufy (Anker)", "anker", "eufy|anker"),
+        Def("avm", "AVM", "avm", "^fritz|^avm"),
+        Def("eufy", "Eufy (Anker)", "anker", "eufy|anker"),
     )
 
     /** Order: MAC prefix > name > service/port. [ouiVendor] is the raw vendor of the MAC prefix (null for random MACs). */

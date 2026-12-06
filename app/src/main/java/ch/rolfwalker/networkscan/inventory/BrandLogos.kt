@@ -47,6 +47,80 @@ val BRAND_LOGOS: Map<String, Int> = mapOf(
     "xiaomi" to R.drawable.brand_xiaomi,
 )
 
+/**
+ * Original multi-colour logos (WebP with alpha, res/drawable-nodpi/brandc_<key>.webp) by key; sources and licences in docs/brand-logo-sources.md.
+ * Takes precedence over [BRAND_LOGOS]; brands without an entry here keep the monochrome vector. The marks belong to their owners.
+ */
+val BRAND_COLOR_LOGOS: Map<String, Int> = mapOf(
+    "amazon" to R.drawable.brandc_amazon,
+    "amd" to R.drawable.brandc_amd,
+    "apple" to R.drawable.brandc_apple,
+    "asus" to R.drawable.brandc_asus,
+    "avm" to R.drawable.brandc_avm,
+    "bosch" to R.drawable.brandc_bosch,
+    "bose" to R.drawable.brandc_bose,
+    "brother" to R.drawable.brandc_brother,
+    "canon" to R.drawable.brandc_canon,
+    "dell" to R.drawable.brandc_dell,
+    "epson" to R.drawable.brandc_epson,
+    "eufy" to R.drawable.brandc_eufy,
+    "google" to R.drawable.brandc_google,
+    "homeassistant" to R.drawable.brandc_homeassistant,
+    "hp" to R.drawable.brandc_hp,
+    "huawei" to R.drawable.brandc_huawei,
+    "ikea" to R.drawable.brandc_ikea,
+    "intel" to R.drawable.brandc_intel,
+    "lenovo" to R.drawable.brandc_lenovo,
+    "lg" to R.drawable.brandc_lg,
+    "microsoft" to R.drawable.brandc_microsoft,
+    "netgear" to R.drawable.brandc_netgear,
+    "nintendo" to R.drawable.brandc_nintendo,
+    "nvidia" to R.drawable.brandc_nvidia,
+    "openwrt" to R.drawable.brandc_openwrt,
+    "panasonic" to R.drawable.brandc_panasonic,
+    "philipshue" to R.drawable.brandc_philipshue,
+    "playstation" to R.drawable.brandc_playstation,
+    "qualcomm" to R.drawable.brandc_qualcomm,
+    "ring" to R.drawable.brandc_ring,
+    "roku" to R.drawable.brandc_roku,
+    "samsung" to R.drawable.brandc_samsung,
+    "siemens" to R.drawable.brandc_siemens,
+    "sony" to R.drawable.brandc_sony,
+    "synology" to R.drawable.brandc_synology,
+    "tesla" to R.drawable.brandc_tesla,
+    "tplink" to R.drawable.brandc_tplink,
+    "ubiquiti" to R.drawable.brandc_ubiquiti,
+    "xbox" to R.drawable.brandc_xbox,
+    "xiaomi" to R.drawable.brandc_xiaomi,
+)
+
+/** Colour logos that are (partly) dark and vanish on the dark theme's surface: shown on a light rounded tile there. */
+val BRAND_COLOR_LOGOS_ON_LIGHT_TILE: Set<String> = setOf(
+    "amazon",
+    "amd",
+    "apple",
+    "asus",
+    "avm",
+    "bose",
+    "brother",
+    "canon",
+    "epson",
+    "huawei",
+    "ikea",
+    "lg",
+    "netgear",
+    "nvidia",
+    "panasonic",
+    "playstation",
+    "qualcomm",
+    "ring",
+    "roku",
+    "samsung",
+    "sony",
+    "synology",
+    "ubiquiti",
+)
+
 /** Official brand colours (Simple Icons data) as ARGB. */
 val BRAND_COLORS: Map<String, Long> = mapOf(
     "amazon" to 0xFFFF9900,

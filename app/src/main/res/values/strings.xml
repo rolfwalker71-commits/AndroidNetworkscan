@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Netzwerkscan</string>
+    <string name="widget_latency_desc">Antwortzeit von Router und Internet, gemessen auf Tipp</string>
+    <string name="widget_wol_desc">Bis zu drei Geräte per Tipp aufwecken (Wake-on-LAN)</string>
 </resources>

@@ -12,16 +12,18 @@ class RawScan(val fritz: FritzData?, val scans: List<ScanInfo>?, val ownIp: Stri
 
 /** One manual scan: router list first, then sweep, then mDNS (one after the other: the mDNS stack is sensitive). */
 object ScanEngine {
-    suspend fun run(ctx: Context, host: String, user: String, pass: String, progress: (String) -> Unit): RawScan {
+    suspend fun run(ctx: Context, useRouter: Boolean, host: String, user: String, pass: String, progress: (String) -> Unit): RawScan {
         val errors = mutableListOf<String>()
         val snap = NetInfo.snapshot(ctx)
         var fritz: FritzData? = null
-        progress("Fritz!Box abfragen …")
-        try {
-            fritz = FritzProbe.fetch(ctx, snap.network, host, user, pass)
-            errors += fritz.notes
-        } catch (e: CancellationException) { throw e }
-        catch (e: Throwable) { errors += "Fritz!Box: ${e.message ?: e.javaClass.simpleName}" }
+        if (useRouter) {
+            progress("Fritz!Box abfragen …")
+            try {
+                fritz = FritzProbe.fetch(ctx, snap.network, host, user, pass)
+                errors += fritz.notes
+            } catch (e: CancellationException) { throw e }
+            catch (e: Throwable) { errors += "Fritz!Box: ${e.message ?: e.javaClass.simpleName}" }
+        }
 
         val sweep = try {
             progress("Netz absuchen …"); CrashLog.crumb("Inventar: Sweep")

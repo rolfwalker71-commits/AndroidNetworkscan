@@ -45,15 +45,15 @@ fun WifiTool(model: AppModel) {
     var band by rememberSaveable { mutableStateOf("2,4 GHz") }
     var scanned by remember { mutableStateOf(false) }
     val run = rememberRunner()
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = Radio.granted(ctx) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted = Radio.granted(ctx) }
     val inBand = aps.filter { it.band == band }
     ToolPage {
         if (!granted) item {
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Berechtigung nötig", style = MaterialTheme.typography.titleMedium)
-                    Text("Für die Liste der WLAN-Netze in der Nähe verlangt Android die Berechtigung «Geräte in der Nähe». Es wird kein Standort ermittelt.", style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = { ask.launch(Radio.permission) }) { Text("Erlauben") }
+                    Text("Für die Liste der WLAN-Netze in der Nähe verlangt Android die Berechtigungen «Geräte in der Nähe» und «Standort». Die App liest oder speichert keinen Standort; Android macht das zur Bedingung für die Liste.", style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = { ask.launch(Radio.permissions) }) { Text("Erlauben") }
                 }
             }
         }
@@ -79,7 +79,14 @@ fun WifiTool(model: AppModel) {
                     trailingContent = { Column(horizontalAlignment = Alignment.End) { Text("${a.rssi} dBm", color = rssiColor(a.rssi)); Text(Radio.quality(a.rssi), style = MaterialTheme.typography.labelSmall) } },
                 )
             }
-            if (inBand.isEmpty()) item { Note("Keine Netze im $band-Band gefunden.") }
+            if (aps.isEmpty()) item {
+                val why = when {
+                    !Radio.wifiOn(ctx) -> "WLAN ist ausgeschaltet."
+                    !Radio.locationServicesOn(ctx) -> "Die Standortdienste sind ausgeschaltet. Android liefert die WLAN-Liste nur, wenn «Standort» in den Schnelleinstellungen an ist."
+                    else -> "Android hat keine Netze geliefert (Suche gedrosselt oder Berechtigung fehlt). In 30 Sekunden nochmals versuchen."
+                }
+                Note(why)
+            } else if (inBand.isEmpty()) item { Note("Keine Netze im $band-Band gefunden.") }
         }
         item { Note("Android erlaubt nur wenige Suchläufe pro Zeit; bei zu häufigem Tippen zeigt das System die letzte Liste.") }
         run.error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error) } }

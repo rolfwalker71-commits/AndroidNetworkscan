@@ -96,7 +96,7 @@ fun WhoisTool(model: AppModel) {
                 r.rows.forEach { (k, v) -> Column { Text(k, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(v) } }
             } } }
         }
-        item { Note("Datenschutz: Die Anfrage geht über rdap.org an die zuständige Registrierungsstelle. Diese sieht, wonach gefragt wird. Private IP-Adressen (192.168.x.x) sind dort nicht verzeichnet.") }
+        item { Note("Datenschutz: Die Anfrage geht an die zuständige Registrierungsstelle (bei Endungen wie .com und bei IPs über rdap.org). Diese sieht, wonach gefragt wird. Private IP-Adressen (192.168.x.x) sind dort nicht verzeichnet.") }
         run.error?.let { e -> item { Text("Nicht gefunden oder nicht erreichbar: $e", color = MaterialTheme.colorScheme.error) } }
     }
 }
@@ -110,14 +110,17 @@ fun PublicIpTool(model: AppModel) {
     var info by remember { mutableStateOf<PublicIp.Info?>(null) }
     val run = rememberRunner()
     ToolPage {
-        item { Note("Für die Abfrage geht eine Anfrage an den Dienst ipwho.is. Dieser sieht deine öffentliche Adresse, wie jede Website, die du besuchst. Es wird nichts im Hintergrund abgefragt.") }
+        item { Note("Für die Abfrage gehen Anfragen an ipify.org (Adressen) und ipwho.is (Anbieter, Land). Diese Dienste sehen deine öffentliche Adresse, wie jede Website, die du besuchst. Es wird nichts im Hintergrund abgefragt.") }
         item { StartStop(run, "Öffentliche IP abfragen") { info = null; run.start { info = PublicIp.lookup() } } }
         if (run.running) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         info?.let { i ->
             item { Card(Modifier.fillMaxWidth()) { Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (i.code.isNotBlank()) Text(Geo.flagOf(i.code), style = MaterialTheme.typography.displayMedium)
-                Text(i.ip, style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Monospace)
-                Text(i.type, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("IPv4", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(i.ip4 ?: "nicht vorhanden", style = if (i.ip4 != null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
+                Spacer(Modifier.height(12.dp))
+                Text("IPv6", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(i.ip6 ?: "nicht vorhanden", style = if (i.ip6 != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             } } }
             item { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf("Anbieter" to i.isp, "Organisation" to i.org, "Netz (ASN)" to i.asn, "Land" to (if (i.code.length == 2) Geo.Place(i.code).label else i.country), "Region / Ort" to listOf(i.region, i.city).filter { it.isNotBlank() }.joinToString(", "), "Domain" to i.domain)

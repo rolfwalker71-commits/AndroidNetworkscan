@@ -16,9 +16,14 @@ import kotlinx.coroutines.withContext
 object Radio {
     class Ap(val ssid: String, val bssid: String, val rssi: Int, val freq: Int, val channel: Int, val band: String, val widthMhz: Int, val security: String, val connected: Boolean)
 
-    /** Android 13+ asks for "nearby Wi-Fi devices", older versions for location. */
-    val permission: String get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION
-    fun granted(ctx: Context) = ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED
+    /** Android 13+ asks for "nearby Wi-Fi devices"; the scan list is still withheld without the location permission, so both are requested. */
+    val permissions: Array<String> get() =
+        if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.NEARBY_WIFI_DEVICES, Manifest.permission.ACCESS_FINE_LOCATION) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    fun granted(ctx: Context) = permissions.all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
+
+    /** Without "Standortdienste" on, the system returns an empty list although the permissions are there. */
+    fun locationServicesOn(ctx: Context): Boolean = ctx.getSystemService(android.location.LocationManager::class.java)?.isLocationEnabled ?: true
+    fun wifiOn(ctx: Context): Boolean = ctx.applicationContext.getSystemService(WifiManager::class.java).isWifiEnabled
 
     fun channel(freq: Int) = when {
         freq == 2484 -> 14
@@ -53,7 +58,8 @@ object Radio {
         @Suppress("DEPRECATION") runCatching { wm.startScan() }   // throttled by the system; the cached list is used then
         delay(2500)
         val connected = @Suppress("DEPRECATION") wm.connectionInfo?.bssid
-        wm.scanResults.map { r -> r.toAp(connected) }.sortedByDescending { it.rssi }
+        val list = try { wm.scanResults } catch (e: SecurityException) { throw java.io.IOException("Android verweigert die WLAN-Liste: ${e.message}") }
+        list.map { r -> r.toAp(connected) }.sortedByDescending { it.rssi }
     }
 
     @Suppress("DEPRECATION")

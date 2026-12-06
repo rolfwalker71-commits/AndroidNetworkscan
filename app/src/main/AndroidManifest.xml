@@ -8,9 +8,10 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Android 17: local network protection. Not enforced below targetSdk 37; name to be verified against the final docs. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
-    <!-- Wi-Fi analysis; the scan never derives a location -->
-    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="32" />
+    <!-- Wi-Fi analysis: the system only returns scan results with the location permission too (checked on Android 16/17: "UID has no location permission"
+         even with NEARBY_WIFI_DEVICES granted). The app never reads or stores a location. -->
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
     <!-- Cleartext is needed for UPnP device descriptions (plain HTTP on the LAN). Router logins only ever go over HTTPS. -->
     <application

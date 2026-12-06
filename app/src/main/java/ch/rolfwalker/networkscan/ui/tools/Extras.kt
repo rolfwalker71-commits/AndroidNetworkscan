@@ -64,12 +64,20 @@ fun FritzLiveTool(model: AppModel) {
                 val host = model.host.trim().ifBlank { snap.gateway?.hostAddress.orEmpty() }
                 run.start {
                     val s = FritzProbe.open(ctx, snap.network, host, model.user.trim(), model.pass)
+                    // GetAddonInfos is missing on newer boxes (Fiber: "Invalid Action"); the byte counters exist everywhere, so the rate is their difference
+                    var lastRx = -1L; var lastTx = -1L; var lastT = 0L
                     while (true) {
-                        val r = withContext(Dispatchers.IO) { s.call("WANCommonInterfaceConfig:1", "GetAddonInfos") }
-                        val rx = r["NewByteReceiveRate"]?.toDoubleOrNull() ?: 0.0
-                        val tx = r["NewByteSendRate"]?.toDoubleOrNull() ?: 0.0
-                        down = (down + (rx * 8 / 1e6).toFloat()).takeLast(60)
-                        up = (up + (tx * 8 / 1e6).toFloat()).takeLast(60)
+                        val r = withContext(Dispatchers.IO) { s.call("WANCommonInterfaceConfig:1", "GetTotalBytesReceived") to s.call("WANCommonInterfaceConfig:1", "GetTotalBytesSent") }
+                        val now = System.nanoTime()
+                        val rx = r.first["NewTotalBytesReceived"]?.toLongOrNull() ?: 0L
+                        val tx = r.second["NewTotalBytesSent"]?.toLongOrNull() ?: 0L
+                        if (lastRx >= 0 && now > lastT) {
+                            val sec = (now - lastT) / 1e9
+                            fun delta(a: Long, b: Long) = if (a >= b) a - b else a + (1L shl 32) - b   // 32-bit counter wrap
+                            down = (down + (delta(rx, lastRx) * 8 / 1e6 / sec).toFloat()).takeLast(60)
+                            up = (up + (delta(tx, lastTx) * 8 / 1e6 / sec).toFloat()).takeLast(60)
+                        }
+                        lastRx = rx; lastTx = tx; lastT = now
                         delay(1000)
                     }
                 }

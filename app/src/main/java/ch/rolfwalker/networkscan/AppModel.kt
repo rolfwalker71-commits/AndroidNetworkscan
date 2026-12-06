@@ -10,7 +10,9 @@ import androidx.lifecycle.viewModelScope
 import ch.rolfwalker.networkscan.inventory.Inventory
 import ch.rolfwalker.networkscan.inventory.Merge
 import ch.rolfwalker.networkscan.inventory.ScanEngine
+import ch.rolfwalker.networkscan.inventory.Oui
 import ch.rolfwalker.networkscan.inventory.Store
+import ch.rolfwalker.networkscan.inventory.Vendors
 import ch.rolfwalker.networkscan.inventory.Wol
 import ch.rolfwalker.networkscan.probe.LocalNet
 import ch.rolfwalker.networkscan.probe.NetInfo
@@ -28,7 +30,9 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
     var pass by mutableStateOf(prefs.getString("pass", null)?.let { SecretStore.decrypt(it) }.orEmpty())
     var keepPass by mutableStateOf(prefs.getBoolean("keep", true))
 
-    var inv by mutableStateOf(Store.load(app))
+    private val oui: Map<String, String> by lazy { Oui.load(app) }
+
+    var inv by mutableStateOf(Vendors.annotate(Store.load(app), oui))
         private set
     var scanning by mutableStateOf(false)
         private set
@@ -56,7 +60,7 @@ class AppModel(private val app: Application) : AndroidViewModel(app) {
                 val raw = ScanEngine.run(app, host.trim().ifBlank { gateway }, user.trim(), pass) { status = it }
                 errors = raw.errors
                 if (raw.fritz != null || raw.scans != null) {
-                    val next = Merge.apply(inv, raw.fritz, raw.scans, raw.ownIp, System.currentTimeMillis())
+                    val next = Vendors.annotate(Merge.apply(inv, raw.fritz, raw.scans, raw.ownIp, System.currentTimeMillis()), oui)
                     inv = next
                     withContext(Dispatchers.IO) { Store.save(app, next) }
                 }

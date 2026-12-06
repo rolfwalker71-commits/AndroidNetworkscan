@@ -70,6 +70,7 @@ fun TopologyScreen(model: AppModel, modifier: Modifier = Modifier) {
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (root == null) {
+            item { Cards.Topology() }
             item { Text("Noch keine Mesh-Daten. Zuerst unter «Geräte» scannen (mit Fritz!Box-Zugang).", style = MaterialTheme.typography.bodyMedium) }
             return@LazyColumn
         }

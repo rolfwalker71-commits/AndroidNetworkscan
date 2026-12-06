@@ -67,3 +67,31 @@ class MergeTest {
         assertEquals(50L, wanMbit(50_000_000, "DSL"))
     }
 }
+
+class VendorsTest {
+    private fun dev(name: String = "", mdns: String = "", services: List<String> = emptyList(), ports: List<Int> = emptyList(), model: String = "") =
+        Device(key = "k", fritzName = name, mdnsName = mdns, services = services, ports = ports, model = model)
+
+    @Test fun macPrefixWinsOverName() {
+        val hit = Vendors.detect(dev(name = "Galaxy-Tab"), "Apple, Inc.")!!
+        assertEquals("apple", hit.key); assertEquals("MAC-Adresse", hit.source)
+    }
+
+    @Test fun namesAndServicesIdentifyBrandsWithoutMac() {
+        assertEquals("samsung", Vendors.detect(dev(name = "S25-Ultra-von-Rolf"), null)!!.key)
+        assertEquals("samsung", Vendors.detect(dev(name = "Galaxy-Tab-S7-FE"), null)!!.key)
+        assertEquals("samsung", Vendors.detect(dev(name = "Z-Flip6-von-Valentyna"), null)!!.key)
+        assertEquals("apple", Vendors.detect(dev(name = "Apple-TV-4K-2"), null)!!.key)
+        assertEquals("apple", Vendors.detect(dev(name = "Mac"), null)!!.key)
+        assertEquals("google", Vendors.detect(dev(name = "fuchsia-3c8d-2069-1174"), null)!!.key)
+        assertEquals("synology", Vendors.detect(dev(name = "SYNODS224-3"), null)!!.key)
+        assertEquals("apple", Vendors.detect(dev(services = listOf("MacMini · _companion-link._tcp")), null)!!.key)
+        assertEquals("apple", Vendors.detect(dev(ports = listOf(62078)), null)!!.key)
+    }
+
+    @Test fun unknownStaysUnknownAndUnlistedVendorGetsLetterBadge() {
+        assertNull(Vendors.detect(dev(name = "M910Q-003"), null))
+        val hit = Vendors.detect(dev(), "Foo Bar Electronics Co.,Ltd")!!
+        assertEquals("", hit.key); assertEquals("Foo Bar Electronics", hit.label)
+    }
+}

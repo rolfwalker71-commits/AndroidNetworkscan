@@ -19,7 +19,8 @@ Spätere Ausbaustufen: Room-Inventar mit eigenen Namen und «zuerst/zuletzt gese
 - Namen: eigener Name > Router-Name > mDNS > Reverse-DNS. Offline-Altlasten mit Zufalls-MAC (Bit 0x02) sind standardmässig ausgeblendet.
 - WAN-Einheit: bei Fiber/Ethernet liefert die Fritz!Box `NewLayer1*MaxBitRate` in kbit/s (roh 1000000 = 1 Gbit/s), bei DSL in bit/s (`wanMbit`).
 - Unit-Tests für `Merge` unter `app/src/test`. Release-Build (R8) im Emulator geprüft: Inventar wird geladen und gespeichert.
-- Noch offen: Hersteller über die IEEE-OUI-Liste (braucht einen Download der Liste), Topologie als echte Grafik statt Baumliste, CSV als Datei statt Text.
+- 0.3.0: Hersteller/Marke (`inventory/Vendors.kt`): MAC-Präfix (IEEE-OUI, optional `assets/oui.tsv`, erzeugt mit `scripts/oui-asset.py`; die IEEE lehnt skriptgesteuerte Downloads ab, `oui.csv` im Browser laden) > Name > Dienst/Port. Logos aus Simple Icons (CC0-Dateien, Marken gehören den Herstellern) in Markenfarben (`BrandLogos.kt`, Vektoren `drawable/brand_*.xml`), Buchstaben-Kreis ohne Logo. Illustrierte Infokarten (Higgsfield) in `drawable-nodpi`, Update-Karte auch auf dem Geräte-Tab.
+- Noch offen: `assets/oui.tsv` fehlt (ohne sie keine Hersteller für Geräte mit Zufalls-MAC und unauffälligem Namen), Topologie als echte Grafik statt Baumliste, CSV als Datei statt Text.
 - Im Emulator erscheinen die NAT-Adressen 10.0.2.x als Geräte «ohne MAC»: Eigenheit des Emulators, nicht des Codes.
 
 Version 0.1.0 war ein **Probe** (wie «Bluetooth-Test» in Sysinfo): Er zeigt, was im echten Netz auf dem Zielgerät (Galaxy S25+, Android 17) antwortet, und liefert einen kopierbaren Bericht inkl. Auswertung «was sehen die Scans von dem, was die Fritz!Box kennt». Nach dem Bericht entschieden wir über den Umfang der eigentlichen App.

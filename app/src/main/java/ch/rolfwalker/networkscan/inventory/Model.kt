@@ -62,6 +62,10 @@ data class Device(
     val isNew: Boolean = false,
     val isBack: Boolean = false,
     val isGone: Boolean = false,
+    /** Manufacturer / brand and where it was derived from (MAC prefix, name, service). */
+    val vendor: String = "",
+    val brandKey: String = "",
+    val brandSource: String = "",
 ) {
     val present get() = fritzActive || scanSeen
     val randomMac get() = mac?.let { isRandomMac(it) } ?: false

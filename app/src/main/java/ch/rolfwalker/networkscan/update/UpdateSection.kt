@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
  * unless a newer APK exists (or one is being downloaded/installed).
  */
 @Composable
-fun UpdateSection(modifier: Modifier = Modifier) {
+fun UpdateSection(modifier: Modifier = Modifier, alwaysShow: Boolean = false) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
@@ -23,7 +23,8 @@ fun UpdateSection(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { Updater.check(ctx) }
     val canInstall = remember(tick) { Updater.canInstall(ctx) }
     val st = Updater.state
-    if (st !is Updater.State.Available && st !is Updater.State.Downloading && st !is Updater.State.Installing && st !is Updater.State.Failed) return
+    val active = st is Updater.State.Available || st is Updater.State.Downloading || st is Updater.State.Installing || st is Updater.State.Failed
+    if (!active && !alwaysShow) return
 
     fun start(r: Updater.Release) {
         if (!Updater.canInstall(ctx)) Updater.openInstallPermission(ctx) else scope.launch { Updater.downloadAndInstall(ctx, r) }
@@ -64,7 +65,15 @@ fun UpdateSection(modifier: Modifier = Modifier) {
                     Text(st.message, color = MaterialTheme.colorScheme.error)
                     OutlinedButton(onClick = { start(st.release) }) { Text("Erneut versuchen") }
                 }
-                else -> {}
+                is Updater.State.Checking -> Row {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Suche nach Updates …")
+                }
+                else -> {
+                    Text("Diese Version ist aktuell.", style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = { scope.launch { Updater.check(ctx, force = true) } }) { Text("Nach Update suchen") }
+                }
             }
         }
     }

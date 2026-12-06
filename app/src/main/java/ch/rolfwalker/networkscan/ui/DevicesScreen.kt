@@ -52,6 +52,7 @@ import ch.rolfwalker.networkscan.AppModel
 import ch.rolfwalker.networkscan.inventory.Device
 import ch.rolfwalker.networkscan.inventory.wanMbit
 import ch.rolfwalker.networkscan.probe.ipKey
+import ch.rolfwalker.networkscan.update.UpdateSection
 import kotlinx.coroutines.launch
 
 private enum class Filter(val label: String) { ACTIVE("Aktiv"), CHANGES("Neu/Weg"), OFFLINE("Offline"), ALL("Alle") }
@@ -94,16 +95,21 @@ fun DevicesScreen(model: AppModel, modifier: Modifier = Modifier) {
     }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { UpdateSection() }
         item { LocalNetBanner() }
         item { ScanCard(model) }
-        item {
+        if (inv.lastScan == 0L) {
+            item { Cards.Welcome() }
+            item { Cards.HowScanWorks() }
+        }
+        if (inv.lastScan > 0) item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Filter.entries.forEach { f ->
                     FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text("${f.label} ${counts[f]}") })
                 }
             }
         }
-        item {
+        if (inv.lastScan > 0) item {
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Suchen (Name, IP, MAC, Dienst)") }, singleLine = true)
         }
         if (filter == Filter.OFFLINE || filter == Filter.ALL) item {
@@ -112,13 +118,7 @@ fun DevicesScreen(model: AppModel, modifier: Modifier = Modifier) {
                 Text("Alte Geräte mit Zufalls-MAC ausblenden", style = MaterialTheme.typography.bodyMedium)
             }
         }
-        if (list.isEmpty()) item {
-            Text(
-                if (inv.lastScan == 0L) "Noch kein Scan. «Jetzt scannen» liest die Fritz!Box und durchsucht das Netz."
-                else "Keine Geräte in dieser Ansicht.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
+        if (list.isEmpty() && inv.lastScan > 0) item { Text("Keine Geräte in dieser Ansicht.", style = MaterialTheme.typography.bodyMedium) }
         items(list, key = { it.key }) { d -> DeviceRow(d, own = d.ip != null && d.ip == inv.ownIp) { selected = d.key } }
     }
 
@@ -128,7 +128,7 @@ fun DevicesScreen(model: AppModel, modifier: Modifier = Modifier) {
 }
 
 private fun searchText(d: Device) =
-    listOf(d.displayName, d.fritzName, d.reverseName, d.mdnsName, d.ip.orEmpty(), d.mac.orEmpty(), d.model, d.category, d.note, d.services.joinToString(" "))
+    listOf(d.displayName, d.vendor, d.fritzName, d.reverseName, d.mdnsName, d.ip.orEmpty(), d.mac.orEmpty(), d.model, d.category, d.note, d.services.joinToString(" "))
         .joinToString(" ").lowercase()
 
 @Composable
@@ -179,12 +179,14 @@ private fun DeviceRow(d: Device, own: Boolean, onClick: () -> Unit) {
         containerColor = if (d.present) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).background(if (d.present) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape))
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
+            BrandBadge(d, 32.dp)
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(d.displayName, fontWeight = FontWeight.Medium, maxLines = 1)
                 Text(
-                    listOfNotNull(d.ip, d.category, d.iface.takeIf { it.isNotBlank() }, if (!d.present) "zuletzt ${fmtTime(d.lastSeen)}" else null).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    listOfNotNull(d.ip, d.vendor.takeIf { it.isNotBlank() }, d.category, d.iface.takeIf { it.isNotBlank() }, if (!d.present) "zuletzt ${fmtTime(d.lastSeen)}" else null).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
                 )
             }
             val tags = listOfNotNull(
@@ -209,7 +211,10 @@ private fun DeviceSheet(model: AppModel, d: Device, onDismiss: () -> Unit) {
     var wolMsg by remember(d.key) { mutableStateOf("") }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(d.displayName, style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BrandBadge(d, 48.dp)
+                Text(d.displayName, style = MaterialTheme.typography.titleLarge)
+            }
             Text(d.category + if (d.present) " · online" else " · offline", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Eigener Name") }, singleLine = true)
             OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Notiz") })
@@ -220,6 +225,7 @@ private fun DeviceSheet(model: AppModel, d: Device, onDismiss: () -> Unit) {
             if (wolMsg.isNotEmpty()) Text(wolMsg, style = MaterialTheme.typography.bodySmall)
             SelectionContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Info("Hersteller", d.vendor.takeIf { it.isNotBlank() }?.let { "$it  (aus ${d.brandSource})" })
                     Info("IP-Adresse", d.ip)
                     Info("MAC-Adresse", d.mac?.let { it + if (d.randomMac) "  (zufällig/privat)" else "" })
                     Info("Name im Router", d.fritzName)

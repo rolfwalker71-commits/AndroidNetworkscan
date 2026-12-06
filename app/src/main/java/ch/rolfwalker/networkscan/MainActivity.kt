@@ -42,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.vector.ImageVector
 import ch.rolfwalker.networkscan.inventory.Inventory
 import ch.rolfwalker.networkscan.probe.*
+import ch.rolfwalker.networkscan.ui.Cards
 import ch.rolfwalker.networkscan.ui.DevicesScreen
 import ch.rolfwalker.networkscan.ui.LocalNetBanner
 import ch.rolfwalker.networkscan.ui.TopologyScreen
@@ -111,10 +112,10 @@ private fun AppRoot(model: AppModel) {
 private fun shareCsv(ctx: Context, inv: Inventory) {
     fun q(v: String) = "\"" + v.replace("\"", "\"\"") + "\""
     val csv = buildString {
-        appendLine("Name;IP;MAC;Status;Kategorie;Verbindung;Modell;Offene Ports;Dienste;Zuerst im Inventar;Zuletzt anwesend;Notiz")
+        appendLine("Name;IP;MAC;Hersteller;Status;Kategorie;Verbindung;Modell;Offene Ports;Dienste;Zuerst im Inventar;Zuletzt anwesend;Notiz")
         inv.devices.sortedBy { it.ip?.let(::ipKey) ?: Long.MAX_VALUE }.forEach { d ->
             appendLine(listOf(
-                d.displayName, d.ip.orEmpty(), d.mac.orEmpty(), if (d.present) "aktiv" else "offline", d.category,
+                d.displayName, d.ip.orEmpty(), d.mac.orEmpty(), d.vendor, if (d.present) "aktiv" else "offline", d.category,
                 listOf(d.iface, d.speed?.let { "$it Mbit/s" }.orEmpty()).filter { it.isNotBlank() }.joinToString(" "),
                 d.model, d.ports.joinToString(" "), d.services.joinToString(" | "), fmtTime(d.firstSeen), fmtTime(d.lastSeen), d.note,
             ).joinToString(";") { q(it) })
@@ -207,7 +208,7 @@ private fun SettingsScreen(model: AppModel, modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { UpdateSection() }
+            item { UpdateSection(alwaysShow = true) }
             crash?.let { trace ->
                 item {
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
@@ -227,6 +228,7 @@ private fun SettingsScreen(model: AppModel, modifier: Modifier = Modifier) {
                 }
             }
             item { LocalNetBanner() }
+            item { Cards.Privacy() }
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -281,6 +283,8 @@ private fun SettingsScreen(model: AppModel, modifier: Modifier = Modifier) {
                 }
             }
             items(Step.entries.toList()) { step -> StepCard(step, steps.getValue(step)) }
+            item { Cards.HowScanWorks() }
+            item { Cards.Topology() }
             item { Text("Diagnose: Schritt für Schritt testen, was im Netz antwortet. Der Bericht lässt sich kopieren.", style = MaterialTheme.typography.bodySmall) }
             item { Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.labelSmall) }
         }

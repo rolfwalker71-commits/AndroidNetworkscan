@@ -42,6 +42,7 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.install(applicationContext)
         setContent {
             val dark = isSystemInDarkTheme()
             val ctx = LocalContext.current
@@ -81,6 +82,7 @@ private fun ProbeScreen() {
     val steps = remember { Step.entries.associateWith { StepState() } }
     val found = remember { mutableStateMapOf<Step, Set<String>>() }
 
+    var crash by remember { mutableStateOf(CrashLog.last()) }
     var localNet by remember { mutableStateOf(LocalNet.granted(ctx)) }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { localNet = LocalNet.granted(ctx) }
     LifecycleResumeEffect(Unit) { localNet = LocalNet.granted(ctx); onPauseOrDispose { } }
@@ -102,6 +104,7 @@ private fun ProbeScreen() {
         st.lines.clear(); st.running = true; st.done = false; st.failed = false
         val t0 = SystemClock.elapsedRealtime()
         val log: Log = { st.lines.add(it) }
+        CrashLog.crumb("Schritt ${step.title} gestartet (lokales Netz ${if (LocalNet.granted(ctx)) "erlaubt" else "gesperrt"})")
         try {
             val snap = NetInfo.snapshot(ctx)
             if (step != Step.NET && !LocalNet.granted(ctx)) log(LocalNet.WARNING)
@@ -117,7 +120,7 @@ private fun ProbeScreen() {
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             st.lines.add("FEHLER ${e.javaClass.simpleName}: ${e.message}")
             st.failed = true
         } finally {
@@ -142,6 +145,24 @@ private fun ProbeScreen() {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { UpdateSection() }
+            crash?.let { trace ->
+                item {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Letzter Absturz", style = MaterialTheme.typography.titleMedium)
+                            SelectionContainer {
+                                Text(trace.take(2500), fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = {
+                                    ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Netzwerkscan-Absturz", trace))
+                                }) { Text("Kopieren") }
+                                OutlinedButton(onClick = { CrashLog.clear(); crash = null }) { Text("Verwerfen") }
+                            }
+                        }
+                    }
+                }
+            }
             if (!localNet) item {
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

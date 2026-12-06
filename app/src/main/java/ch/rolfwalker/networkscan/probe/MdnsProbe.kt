@@ -3,6 +3,8 @@ package ch.rolfwalker.networkscan.probe
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import ch.rolfwalker.networkscan.CrashLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -14,7 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Inet4Address
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
-import java.util.concurrent.Executors
+
 
 /**
  * mDNS / DNS-SD via NsdManager. The system limits concurrent listeners per app (about 10), so service types are
@@ -34,7 +36,6 @@ object MdnsProbe {
 
     suspend fun run(ctx: Context, log: Log): Set<String> = coroutineScope {
         val nsd = ctx.getSystemService(NsdManager::class.java)
-        val exec = Executors.newSingleThreadExecutor()
         val slots = Semaphore(4)
         val found = ConcurrentHashMap<String, Svc>()
         val seen = ConcurrentHashMap.newKeySet<String>()
@@ -48,20 +49,32 @@ object MdnsProbe {
                     object : NsdManager.DiscoveryListener {
                         override fun onDiscoveryStarted(serviceType: String) {}
                         override fun onServiceFound(info: NsdServiceInfo) {
-                            if (!seen.add("${info.serviceName}|${info.serviceType}")) return
-                            resolves += scope.launch { resolve(nsd, exec, info, slots)?.let { found["${it.name}|${it.type}"] = it } }
+                            try {
+                                if (!seen.add("${info.serviceName}|${info.serviceType}")) return
+                                CrashLog.crumb("mDNS gefunden: ${info.serviceName} ${info.serviceType}")
+                                resolves += scope.launch {
+                                    try { resolve(nsd, info, slots)?.let { found["${it.name}|${it.type}"] = it } }
+                                    catch (e: CancellationException) { throw e }
+                                    catch (e: Throwable) { CrashLog.crumb("mDNS Auflösung fehlgeschlagen: ${e.javaClass.simpleName}: ${e.message}") }
+                                }
+                            } catch (e: Throwable) {
+                                CrashLog.crumb("mDNS onServiceFound: ${e.javaClass.simpleName}: ${e.message}")
+                            }
                         }
                         override fun onServiceLost(info: NsdServiceInfo) {}
                         override fun onDiscoveryStopped(serviceType: String) { stopped[i].complete(Unit) }
                         override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                            CrashLog.crumb("mDNS $type Start fehlgeschlagen, Code $errorCode")
                             failures.merge(errorCode, 1, Int::plus)
                             stopped[i].complete(Unit)
                         }
                         override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) { stopped[i].complete(Unit) }
                     }
                 }
+                CrashLog.crumb("mDNS Gruppe ${chunk.joinToString()} starten")
                 chunk.forEachIndexed { i, t ->
-                    try { nsd.discoverServices(t, NsdManager.PROTOCOL_DNS_SD, listeners[i]) } catch (e: Exception) {
+                    try { nsd.discoverServices(t, NsdManager.PROTOCOL_DNS_SD, listeners[i]) } catch (e: Throwable) {
+                        if (e is CancellationException) throw e
                         log("  $t: ${e.javaClass.simpleName}: ${e.message}"); stopped[i].complete(Unit)
                     }
                 }
@@ -76,7 +89,6 @@ object MdnsProbe {
             resolves.toList().forEach { it.join() }
         }
         val all = found.values.sortedWith(compareBy({ it.ips.firstOrNull()?.let(::ipKey) ?: Long.MAX_VALUE }, { it.name.lowercase() }))
-        exec.shutdown()
         val ips = all.flatMap { it.ips }.toSet()
         failures.forEach { (code, n) ->
             log("$n Suche(n) abgelehnt: Code $code" + if (code == PERMISSION_DENIED) " = FAILURE_PERMISSION_DENIED (Zugriff aufs lokale Netz fehlt)" else "")
@@ -87,24 +99,37 @@ object MdnsProbe {
         ips
     }
 
-    private suspend fun resolve(nsd: NsdManager, exec: Executor, info: NsdServiceInfo, slots: Semaphore): Svc? = slots.withPermit {
+    /** Callbacks only complete a deferred and run inline on the framework thread, so nothing can be rejected or thrown late. */
+    private val DIRECT = Executor { it.run() }
+
+    private suspend fun resolve(nsd: NsdManager, info: NsdServiceInfo, slots: Semaphore): Svc? = slots.withPermit {
         val result = CompletableDeferred<Svc?>()
         val cb = object : NsdManager.ServiceInfoCallback {
-            override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) { result.complete(null) }
+            override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
+                CrashLog.crumb("mDNS Auflösung abgelehnt, Code $errorCode")
+                result.complete(null)
+            }
             override fun onServiceUpdated(s: NsdServiceInfo) {
-                val v4 = s.hostAddresses.filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress }
-                if (v4.isEmpty()) return
-                val txt = s.attributes.entries.joinToString(" ") { e ->
-                    "${e.key}=${e.value?.toString(Charsets.UTF_8)?.take(40).orEmpty()}"
-                }.take(140)
-                result.complete(Svc(s.serviceName, s.serviceType.trim('.').substringBefore(".local"), v4, s.port, txt))
+                try {
+                    val v4 = s.hostAddresses.filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress }
+                    if (v4.isEmpty()) return
+                    val txt = s.attributes.entries.joinToString(" ") { e ->
+                        "${e.key}=${e.value?.toString(Charsets.UTF_8)?.take(40).orEmpty()}"
+                    }.take(140)
+                    result.complete(Svc(s.serviceName, s.serviceType.trim('.').substringBefore(".local"), v4, s.port, txt))
+                } catch (e: Throwable) {
+                    CrashLog.crumb("mDNS onServiceUpdated: ${e.javaClass.simpleName}: ${e.message}")
+                    result.complete(null)
+                }
             }
             override fun onServiceLost() { result.complete(null) }
             override fun onServiceInfoCallbackUnregistered() {}
         }
         try {
-            nsd.registerServiceInfoCallback(info, exec, cb)
-        } catch (e: Exception) {
+            nsd.registerServiceInfoCallback(info, DIRECT, cb)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            CrashLog.crumb("mDNS registerServiceInfoCallback: ${e.javaClass.simpleName}: ${e.message}")
             return@withPermit null
         }
         try {

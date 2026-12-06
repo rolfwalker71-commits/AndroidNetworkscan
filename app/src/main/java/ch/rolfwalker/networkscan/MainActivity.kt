@@ -31,7 +31,21 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.vector.ImageVector
+import ch.rolfwalker.networkscan.inventory.Inventory
 import ch.rolfwalker.networkscan.probe.*
+import ch.rolfwalker.networkscan.ui.DevicesScreen
+import ch.rolfwalker.networkscan.ui.LocalNetBanner
+import ch.rolfwalker.networkscan.ui.TopologyScreen
+import ch.rolfwalker.networkscan.ui.fmtTime
 import ch.rolfwalker.networkscan.update.UpdateSection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -40,6 +54,8 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    private val model: AppModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashLog.install(applicationContext)
@@ -47,10 +63,67 @@ class MainActivity : ComponentActivity() {
             val dark = isSystemInDarkTheme()
             val ctx = LocalContext.current
             MaterialTheme(colorScheme = if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)) {
-                Surface(Modifier.fillMaxSize()) { ProbeScreen() }
+                Surface(Modifier.fillMaxSize()) { AppRoot(model) }
             }
         }
     }
+}
+
+private enum class Tab(val title: String, val icon: ImageVector) {
+    DEVICES("Geräte", Icons.Default.Home),
+    TOPOLOGY("Topologie", Icons.Default.Share),
+    SETTINGS("Einstellungen", Icons.Default.Settings),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppRoot(model: AppModel) {
+    val ctx = LocalContext.current
+    var tab by rememberSaveable { mutableStateOf(Tab.DEVICES) }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(if (tab == Tab.SETTINGS) "Einstellungen & Diagnose" else "Netzwerkscan") },
+                actions = {
+                    if (tab == Tab.DEVICES && model.inv.devices.isNotEmpty()) {
+                        IconButton(onClick = { shareCsv(ctx, model.inv) }) { Icon(Icons.Default.Send, contentDescription = "CSV teilen") }
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                Tab.entries.forEach { t ->
+                    NavigationBarItem(selected = tab == t, onClick = { tab = t }, icon = { Icon(t.icon, contentDescription = null) }, label = { Text(t.title) })
+                }
+            }
+        },
+    ) { pad ->
+        when (tab) {
+            Tab.DEVICES -> DevicesScreen(model, Modifier.padding(pad))
+            Tab.TOPOLOGY -> TopologyScreen(model, Modifier.padding(pad))
+            Tab.SETTINGS -> SettingsScreen(model, Modifier.padding(pad))
+        }
+    }
+}
+
+/** CSV (semicolon separated, de-CH friendly) handed to the share sheet as text. */
+private fun shareCsv(ctx: Context, inv: Inventory) {
+    fun q(v: String) = "\"" + v.replace("\"", "\"\"") + "\""
+    val csv = buildString {
+        appendLine("Name;IP;MAC;Status;Kategorie;Verbindung;Modell;Offene Ports;Dienste;Zuerst im Inventar;Zuletzt anwesend;Notiz")
+        inv.devices.sortedBy { it.ip?.let(::ipKey) ?: Long.MAX_VALUE }.forEach { d ->
+            appendLine(listOf(
+                d.displayName, d.ip.orEmpty(), d.mac.orEmpty(), if (d.present) "aktiv" else "offline", d.category,
+                listOf(d.iface, d.speed?.let { "$it Mbit/s" }.orEmpty()).filter { it.isNotBlank() }.joinToString(" "),
+                d.model, d.ports.joinToString(" "), d.services.joinToString(" | "), fmtTime(d.firstSeen), fmtTime(d.lastSeen), d.note,
+            ).joinToString(";") { q(it) })
+        }
+    }
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(Intent.EXTRA_SUBJECT, "Netzwerkscan ${stampFmt.format(Date(inv.lastScan))}")
+        .putExtra(Intent.EXTRA_TEXT, csv)
+    ctx.startActivity(Intent.createChooser(send, "Inventar teilen"))
 }
 
 private val stampFmt get() = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMAN)
@@ -66,15 +139,14 @@ private class StepState {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ProbeScreen() {
+private fun SettingsScreen(model: AppModel, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val prefs = remember { ctx.getSharedPreferences("fritz", Context.MODE_PRIVATE) }
 
-    var host by remember { mutableStateOf(prefs.getString("host", "").orEmpty()) }
-    var user by remember { mutableStateOf(prefs.getString("user", "").orEmpty()) }
-    var pass by remember { mutableStateOf(prefs.getString("pass", null)?.let { SecretStore.decrypt(it) }.orEmpty()) }
-    var keepPass by remember { mutableStateOf(prefs.getBoolean("keep", true)) }
+    var host by model::host
+    var user by model::user
+    var pass by model::pass
+    var keepPass by model::keepPass
     var maskMac by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var gatewayHint by remember { mutableStateOf("") }
@@ -83,20 +155,11 @@ private fun ProbeScreen() {
     val found = remember { mutableStateMapOf<Step, Set<String>>() }
 
     var crash by remember { mutableStateOf(CrashLog.last()) }
-    var localNet by remember { mutableStateOf(LocalNet.granted(ctx)) }
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { localNet = LocalNet.granted(ctx) }
-    LifecycleResumeEffect(Unit) { localNet = LocalNet.granted(ctx); onPauseOrDispose { } }
 
     LaunchedEffect(Unit) {
         val s = NetInfo.snapshot(ctx)
         gatewayHint = s.gateway?.hostAddress.orEmpty()
         if (host.isBlank()) host = gatewayHint
-    }
-
-    fun saveFritzPrefs() {
-        prefs.edit().putString("host", host).putString("user", user).putBoolean("keep", keepPass)
-            .apply { if (keepPass && pass.isNotEmpty()) putString("pass", SecretStore.encrypt(pass)) else remove("pass") }
-            .apply()
     }
 
     suspend fun runStep(step: Step) {
@@ -111,7 +174,7 @@ private fun ProbeScreen() {
             when (step) {
                 Step.NET -> NetInfo.describe(ctx, snap).forEach(log)
                 Step.FRITZ -> {
-                    saveFritzPrefs()
+                    model.saveCreds()
                     found[step] = FritzProbe.run(ctx, snap.network, host.trim(), user.trim(), pass, log)
                 }
                 Step.MDNS -> found[step] = MdnsProbe.run(ctx, log)
@@ -138,9 +201,9 @@ private fun ProbeScreen() {
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Netzwerkscan · Test") }) }) { pad ->
+    run {
         LazyColumn(
-            Modifier.padding(pad).fillMaxSize(),
+            modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -163,24 +226,7 @@ private fun ProbeScreen() {
                     }
                 }
             }
-            if (!localNet) item {
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Zugriff aufs lokale Netz nötig", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Android 17 sperrt Verbindungen zu Geräten im Heimnetz, solange die Berechtigung «Geräte in der Nähe» / lokales Netz fehlt. " +
-                                "Ohne sie findet kein Scan etwas und die Fritz!Box antwortet nicht.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { permLauncher.launch(LocalNet.PERMISSION) }) { Text("Erlauben") }
-                            OutlinedButton(onClick = {
-                                ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
-                            }) { Text("App-Einstellungen") }
-                        }
-                    }
-                }
-            }
+            item { LocalNetBanner() }
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -235,6 +281,7 @@ private fun ProbeScreen() {
                 }
             }
             items(Step.entries.toList()) { step -> StepCard(step, steps.getValue(step)) }
+            item { Text("Diagnose: Schritt für Schritt testen, was im Netz antwortet. Der Bericht lässt sich kopieren.", style = MaterialTheme.typography.bodySmall) }
             item { Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.labelSmall) }
         }
     }

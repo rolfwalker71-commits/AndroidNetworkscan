@@ -26,12 +26,14 @@ object SweepProbe {
     private const val OPEN = 1
     private const val REFUSED = 2
 
-    private data class Hit(val ip: String, val open: List<Int>, val name: String?)
+    data class Hit(val ip: String, val open: List<Int>, val name: String?)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    suspend fun run(snap: NetSnapshot, log: Log): Set<String> = coroutineScope {
+    suspend fun run(snap: NetSnapshot, log: Log): Set<String> = scan(snap, log).map { it.ip }.toSet()
+
+    suspend fun scan(snap: NetSnapshot, log: Log): List<Hit> = coroutineScope {
         val hosts = NetInfo.subnetHosts(snap)
-        if (hosts.isEmpty()) { log("Keine eigene IPv4-Adresse, Sweep nicht möglich."); return@coroutineScope emptySet() }
+        if (hosts.isEmpty()) { log("Keine eigene IPv4-Adresse, Sweep nicht möglich."); return@coroutineScope emptyList() }
         val net = snap.network
         val io = Dispatchers.IO.limitedParallelism(128)
         val t0 = System.currentTimeMillis()
@@ -57,7 +59,7 @@ object SweepProbe {
         hits.forEach { h ->
             log("  ${h.ip.padEnd(15)} ${if (h.open.isEmpty()) "kein offener Port (nur RST)" else "offen: " + h.open.joinToString(",")}${h.name?.let { " · $it" }.orEmpty()}")
         }
-        hits.map { it.ip }.toSet()
+        hits
     }
 
     private fun connect(net: Network?, ip: String, port: Int, timeoutMs: Int): Int {

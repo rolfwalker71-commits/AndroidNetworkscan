@@ -32,12 +32,14 @@ object MdnsProbe {
     private const val BROWSE_MS = 3000L
     private const val PERMISSION_DENIED = 7   // NsdManager.FAILURE_PERMISSION_DENIED (newer than our compile-time constants)
 
-    private data class Svc(val name: String, val type: String, val ips: List<String>, val port: Int, val txt: String)
+    data class MdnsService(val name: String, val type: String, val ips: List<String>, val port: Int, val txt: String)
 
-    suspend fun run(ctx: Context, log: Log): Set<String> = coroutineScope {
+    suspend fun run(ctx: Context, log: Log): Set<String> = scan(ctx, log).flatMap { it.ips }.toSet()
+
+    suspend fun scan(ctx: Context, log: Log): List<MdnsService> = coroutineScope {
         val nsd = ctx.getSystemService(NsdManager::class.java)
         val slots = Semaphore(4)
-        val found = ConcurrentHashMap<String, Svc>()
+        val found = ConcurrentHashMap<String, MdnsService>()
         val seen = ConcurrentHashMap.newKeySet<String>()
         val resolves = java.util.Collections.synchronizedList(mutableListOf<Job>())
         val failures = ConcurrentHashMap<Int, Int>()
@@ -96,14 +98,14 @@ object MdnsProbe {
         log("${seen.size} Dienste gefunden, ${all.size} aufgelöst, ${ips.size} Geräte")
         if (seen.size > all.size) log("  (nicht aufgelöste Dienste: Zeitüberschreitung oder nur IPv6)")
         all.forEach { log("  ${(it.ips.firstOrNull() ?: "?").padEnd(15)} ${it.name} · ${it.type}:${it.port}${if (it.txt.isNotEmpty()) " · ${it.txt}" else ""}") }
-        ips
+        all
     }
 
     /** Callbacks only complete a deferred and run inline on the framework thread, so nothing can be rejected or thrown late. */
     private val DIRECT = Executor { it.run() }
 
-    private suspend fun resolve(nsd: NsdManager, info: NsdServiceInfo, slots: Semaphore): Svc? = slots.withPermit {
-        val result = CompletableDeferred<Svc?>()
+    private suspend fun resolve(nsd: NsdManager, info: NsdServiceInfo, slots: Semaphore): MdnsService? = slots.withPermit {
+        val result = CompletableDeferred<MdnsService?>()
         val cb = object : NsdManager.ServiceInfoCallback {
             override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
                 CrashLog.crumb("mDNS Auflösung abgelehnt, Code $errorCode")
@@ -116,7 +118,7 @@ object MdnsProbe {
                     val txt = s.attributes.entries.joinToString(" ") { e ->
                         "${e.key}=${e.value?.toString(Charsets.UTF_8)?.take(40).orEmpty()}"
                     }.take(140)
-                    result.complete(Svc(s.serviceName, s.serviceType.trim('.').substringBefore(".local"), v4, s.port, txt))
+                    result.complete(MdnsService(s.serviceName, s.serviceType.trim('.').substringBefore(".local"), v4, s.port, txt))
                 } catch (e: Throwable) {
                     CrashLog.crumb("mDNS onServiceUpdated: ${e.javaClass.simpleName}: ${e.message}")
                     result.complete(null)

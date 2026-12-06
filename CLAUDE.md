@@ -13,7 +13,16 @@ Spätere Ausbaustufen: Room-Inventar mit eigenen Namen und «zuerst/zuletzt gese
 
 ## Stand
 
-Version 0.1.0 ist ein **Probe** (wie «Bluetooth-Test» in Sysinfo): Er zeigt, was im echten Netz auf dem Zielgerät (Galaxy S25+, Android 17) antwortet, und liefert einen kopierbaren Bericht inkl. Auswertung «was sehen die Scans von dem, was die Fritz!Box kennt». Nach dem Bericht entscheiden wir über den Umfang der eigentlichen App.
+**Version 0.2.0 ist die eigentliche App** (Tabs Geräte / Topologie / Einstellungen). Der Probe lebt als «Einstellungen & Diagnose» weiter (Fritz!Box-Zugang, Schritt-für-Schritt-Tests, Bericht). Aufbau 0.2:
+- `inventory/`: `Model.kt` (Device, FritzHost, Mesh, Inventory; Schlüssel = MAC, rein per Scan gefundene Geräte `ip:<adresse>`), `Merge.kt` (Router-Liste + Scans zusammenführen, neu/weg/wieder da; beim ersten Scan nichts «neu»), `Store.kt` (eine JSON-Datei `inventory.json` in `filesDir`, bewusst kein Room: ~100 Geräte, kein KSP-Risiko mit AGP 9), `ScanEngine.kt` (Fritz!Box → Sweep → mDNS nacheinander), `Wol.kt` (Wake-on-LAN nur auf Tipp).
+- `AppModel` (ViewModel) hält Inventar, Router-Login und laufenden Scan. `ui/`: Geräteliste mit Filtern (Aktiv / Neu/Weg / Offline / Alle), Suche, Detail-Sheet (eigener Name, Notiz, Aufwecken, Entfernen), Mesh-Baum (BFS vom Master, einklappbar), CSV-Teilen als Text.
+- Namen: eigener Name > Router-Name > mDNS > Reverse-DNS. Offline-Altlasten mit Zufalls-MAC (Bit 0x02) sind standardmässig ausgeblendet.
+- WAN-Einheit: bei Fiber/Ethernet liefert die Fritz!Box `NewLayer1*MaxBitRate` in kbit/s (roh 1000000 = 1 Gbit/s), bei DSL in bit/s (`wanMbit`).
+- Unit-Tests für `Merge` unter `app/src/test`. Release-Build (R8) im Emulator geprüft: Inventar wird geladen und gespeichert.
+- Noch offen: Hersteller über die IEEE-OUI-Liste (braucht einen Download der Liste), Topologie als echte Grafik statt Baumliste, CSV als Datei statt Text.
+- Im Emulator erscheinen die NAT-Adressen 10.0.2.x als Geräte «ohne MAC»: Eigenheit des Emulators, nicht des Codes.
+
+Version 0.1.0 war ein **Probe** (wie «Bluetooth-Test» in Sysinfo): Er zeigt, was im echten Netz auf dem Zielgerät (Galaxy S25+, Android 17) antwortet, und liefert einen kopierbaren Bericht inkl. Auswertung «was sehen die Scans von dem, was die Fritz!Box kennt». Nach dem Bericht entschieden wir über den Umfang der eigentlichen App.
 
 Offene Annahmen, die der Probe klären soll:
 - Liefern `X_AVM-DE_GetHostListPath` und `X_AVM-DE_GetMeshListPath` auf dieser FRITZ!OS-Version Daten, und über welchen Port (49443 oder 443) sind sie erreichbar?
@@ -27,7 +36,11 @@ Samsung S25+ (SM-S938B), Android 17 (API 37), 06.12.2026, App targetSdk 36:
 - **Android 17 sperrt das lokale Netz auch bei targetSdk 36.** TCP zu LAN-Hosts läuft in einen Timeout, UDP/Multicast gibt `EPERM`, `NsdManager` meldet Code 7 (`FAILURE_PERMISSION_DENIED`). Nur DNS zum Router (Port 53) geht durch, deshalb sah der Sweep nur das Gateway. Die Doku verspricht für targetSdk < 37 einen impliziten Grant bei `INTERNET`; das stimmt hier nicht. Ob die Ursache die ausdrückliche Deklaration von `ACCESS_LOCAL_NETWORK` im Manifest oder One UI 9 ist, ist offen. Seit 0.1.1 fragt die App die Berechtigung zur Laufzeit an und warnt in jedem Schritt, wenn sie fehlt.
 - `/proc/net/arp` und `ip neigh` sind gesperrt (auch im Emulator, API 36): MAC-Adressen gibt es nur über die Fritz!Box.
 
-Fritz!Box 5530 Fiber, FRITZ!OS 257.08.25 (im Emulator getestet, Zugriff über die NAT des Macs):
+**Mit erteilter Berechtigung läuft auf dem S25+ alles durch** (0.1.2, 06.12.2026 21:15): Fritz!Box-Login, Hostliste (99 Einträge, 29 aktiv), Mesh-Liste (40 Knoten), mDNS (28 Dienste, 11 Geräte), SSDP (2 Geräte), Sweep (24 Geräte in 5,7 s). Die Scans sehen zusammen 23 der 29 aktiven Fritz!Box-Geräte (das eigene Telefon wird nicht gescannt) und finden ein Gerät, das die Fritz!Box als inaktiv führt (192.168.5.124 mit offenen Ports): Die Hostliste kann veraltet sein. Der Sweep ist die stärkste Scan-Quelle (Ports, Reverse-DNS über die Fritz!Box); mDNS liefert Gerätetyp und Modell (Apple TV, Nest Hub, HomeKit, Matter, SMB); SSDP antwortet nur von Router und NAS (103 Antworten von 2 Geräten) und ist fast nutzlos. Reverse-DNS kann falsche Namen liefern (.88 löst als MacMiniM4 auf, die Fritz!Box nennt es «Mac»): Namen aus der Hostliste haben Vorrang.
+Der Absturz auf dem S25+ bei mDNS (0.1.1, vermutlich im Pfad ohne Berechtigung) ist nicht reproduziert und nicht als Ursache bestätigt; 0.1.2 hat gehärtete NSD-Callbacks und `CrashLog`.
+WAN-Einheit: war in 0.1.2 falsch («1 Mbit»), in 0.2.0 behoben (siehe oben).
+
+Fritz!Box 5530 Fiber, FRITZ!OS 257.08.25 (zuerst im Emulator getestet, Zugriff über die NAT des Macs):
 - TR-064 über HTTPS 49443 funktioniert mit Digest-Login, 31 Dienste inkl. `X_AVM-DE_*`. `tr64desc.xml` ist ohne Login lesbar; `Hosts:GetHostNumberOfEntries` ebenfalls, alles andere braucht den Login (sonst 401).
 - Hostliste: `X_AVM-DE_GetHostListPath` → `/devicehostlist.lua?sid=…`, erreichbar auf Port 49443. Felder: Index, IPAddress, MACAddress, Active, HostName, InterfaceType, X_AVM-DE_Port/Speed/Model/DeviceClass/FriendlyName/Guest/WANAccess/IsMeshable … 99 Einträge, davon 29 aktiv.
 - Hostliste ist **nicht eindeutig nach IP** (192.168.5.101 kommt zweimal vor, einmal aktiv, einmal inaktiv) und enthält viele inaktive Altlasten mit zufälligen MACs (`PC-xx-xx-…`, Privacy-MACs). Das Inventar muss nach MAC schlüsseln, inaktive und zufällige MACs (Bit 0x02 im ersten Oktett) gesondert behandeln.

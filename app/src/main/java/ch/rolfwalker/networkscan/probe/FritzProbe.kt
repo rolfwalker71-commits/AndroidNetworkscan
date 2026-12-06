@@ -18,6 +18,13 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import ch.rolfwalker.networkscan.inventory.FritzData
+import ch.rolfwalker.networkscan.inventory.FritzHost
+import ch.rolfwalker.networkscan.inventory.Mesh
+import ch.rolfwalker.networkscan.inventory.MeshLink
+import ch.rolfwalker.networkscan.inventory.MeshNode
+import ch.rolfwalker.networkscan.inventory.RouterInfo
+import ch.rolfwalker.networkscan.inventory.wanMbit
 import java.io.IOException
 import java.net.InetAddress
 import java.security.SecureRandom
@@ -133,7 +140,8 @@ object FritzProbe {
             }
             attempt("WANCommonInterfaceConfig") {
                 val r = call("WANCommonInterfaceConfig:1", "GetCommonLinkProperties")
-                log("WAN: ${r["NewWANAccessType"]} · ${r["NewPhysicalLinkStatus"]} · ↓ ${mbit(r["NewLayer1DownstreamMaxBitRate"])} ↑ ${mbit(r["NewLayer1UpstreamMaxBitRate"])}")
+                val type = r["NewWANAccessType"].orEmpty()
+                log("WAN: $type · ${r["NewPhysicalLinkStatus"]} · ↓ ${wanMbit(r["NewLayer1DownstreamMaxBitRate"]?.toLongOrNull(), type) ?: "?"} ↑ ${wanMbit(r["NewLayer1UpstreamMaxBitRate"]?.toLongOrNull(), type) ?: "?"} Mbit/s (roh ↓ ${r["NewLayer1DownstreamMaxBitRate"]} ↑ ${r["NewLayer1UpstreamMaxBitRate"]})")
             }
             for (i in 1..3) attempt("WLANConfiguration:$i") {
                 val r = call("WLANConfiguration:$i", "GetInfo")
@@ -142,6 +150,90 @@ object FritzProbe {
             }
             active
         }
+
+    /**
+     * Structured read for the inventory: host list, mesh topology and router info. Throws if the router is
+     * unreachable or the login fails; parts that are missing on this FRITZ!OS version end up in [FritzData.notes].
+     */
+    suspend fun fetch(ctx: Context, net: Network?, host: String, user: String, pass: String): FritzData =
+        withContext(Dispatchers.IO) {
+            if (host.isBlank()) throw IOException("Keine Router-Adresse angegeben")
+            if (user.isBlank() || pass.isBlank()) throw IOException("Fritz!Box-Benutzer und Passwort fehlen (Einstellungen)")
+            val base = "https://$host:$TR_PORT"
+            val trust = TofuTrust(pins(ctx), "$host:$TR_PORT")
+            val desc = try { XmlLite.parse(get(client(net, trust, null), "$base/tr64desc.xml")) }
+            catch (e: Exception) { throw IOException("Fritz!Box nicht erreichbar (${msg(e)})") }
+            val services = desc.all("service").associate { it.text("serviceType") to it.text("controlURL") }
+            val c = client(net, trust, DigestAuthenticator(user, pass))
+            fun call(short: String, action: String): Map<String, String> {
+                val type = "urn:dslforum-org:service:$short"
+                val ctl = services[type] ?: throw IOException("Dienst $short wird nicht angeboten")
+                return soap(c, base, ctl, type, action, emptyMap())
+            }
+            val notes = mutableListOf<String>()
+            var model = ""; var fw = ""
+            // the first authenticated call doubles as the login check, so its error is passed on
+            call("DeviceInfo:1", "GetInfo").let { model = it["NewModelName"].orEmpty(); fw = it["NewSoftwareVersion"].orEmpty() }
+
+            val hosts = try {
+                val path = call("Hosts:1", "X_AVM-DE_GetHostListPath")["NewX_AVM-DE_HostListPath"] ?: throw IOException("kein Pfad")
+                val body = fetchPath(ctx, net, host, path, user, pass, {}, "Hostliste") ?: throw IOException("Hostliste nicht ladbar")
+                XmlLite.parse(body).all("Item").map { n ->
+                    FritzHost(
+                        ip = n.text("IPAddress"),
+                        mac = n.text("MACAddress").lowercase(),
+                        active = n.text("Active") == "1",
+                        name = n.text("HostName"),
+                        friendly = n.text("X_AVM-DE_FriendlyName"),
+                        iface = n.text("InterfaceType"),
+                        speed = n.text("X_AVM-DE_Speed").toIntOrNull(),
+                        model = n.text("X_AVM-DE_Model"),
+                        deviceClass = n.text("X_AVM-DE_DeviceClass"),
+                        guest = n.text("X_AVM-DE_Guest") == "1",
+                    )
+                }
+            } catch (e: Exception) { notes += "Hostliste: ${msg(e)}"; emptyList() }
+
+            val mesh = try {
+                val path = call("Hosts:1", "X_AVM-DE_GetMeshListPath")["NewX_AVM-DE_MeshListPath"] ?: throw IOException("kein Pfad")
+                val body = fetchPath(ctx, net, host, path, user, pass, {}, "Mesh-Liste") ?: throw IOException("Mesh-Liste nicht ladbar")
+                parseMesh(body)
+            } catch (e: Exception) { notes += "Mesh: ${msg(e)}"; Mesh() }
+
+            var wanType = ""; var down: Long? = null; var up: Long? = null
+            try {
+                val r = call("WANCommonInterfaceConfig:1", "GetCommonLinkProperties")
+                wanType = r["NewWANAccessType"].orEmpty()
+                down = r["NewLayer1DownstreamMaxBitRate"]?.toLongOrNull()
+                up = r["NewLayer1UpstreamMaxBitRate"]?.toLongOrNull()
+            } catch (e: Exception) { notes += "WAN: ${msg(e)}" }
+
+            FritzData(hosts, mesh, RouterInfo(model, fw, wanType, down, up), notes)
+        }
+
+    /** Schema 8.x: nodes[] with node_interfaces[] (mac_address) and node_links[] (node_1_uid, node_2_uid). */
+    private fun parseMesh(body: String): Mesh {
+        val root = json.parseToJsonElement(body).jsonObject
+        val nodesJson = root["nodes"]?.jsonArray ?: return Mesh()
+        val links = LinkedHashMap<String, MeshLink>()
+        val nodes = nodesJson.map { n ->
+            val o = n.jsonObject
+            val ifs = o["node_interfaces"]?.jsonArray.orEmpty().map { it.jsonObject }
+            val macs = (ifs.map { it.str("mac_address") } + o.str("device_mac_address"))
+                .filter { it != "?" }.map { it.lowercase() }.distinct()
+            ifs.forEach { i ->
+                i["node_links"]?.jsonArray.orEmpty().forEach { l ->
+                    val lo = l.jsonObject
+                    val a = lo.str("node_1_uid"); val b = lo.str("node_2_uid")
+                    if (a == "?" || b == "?") return@forEach
+                    val key = listOf(a, b).sorted().joinToString("|") + lo.str("type")
+                    links.putIfAbsent(key, MeshLink(a, b, lo.str("type"), lo.str("state"), lo.str("cur_data_rate_rx").toLongOrNull(), lo.str("cur_data_rate_tx").toLongOrNull()))
+                }
+            }
+            MeshNode(o.str("uid"), o.str("device_name").takeIf { it != "?" }.orEmpty(), o.str("device_model").takeIf { it != "?" }.orEmpty(), o.str("mesh_role"), macs)
+        }
+        return Mesh(nodes, links.values.toList())
+    }
 
     private fun get(c: OkHttpClient, url: String): String =
         c.newCall(Request.Builder().url(url).build()).execute().use {
@@ -224,8 +316,6 @@ object FritzProbe {
         val sec = s?.toLongOrNull() ?: return "?"
         return "${sec / 86400} d ${sec % 86400 / 3600} h"
     }
-
-    private fun mbit(bps: String?): String = bps?.toLongOrNull()?.let { "${it / 1_000_000} Mbit/s" } ?: "?"
 
     /** Public, CGNAT (100.64.0.0/10) or private – matters for remote access; the address itself is not logged. */
     private fun classify(ip: String?): String {

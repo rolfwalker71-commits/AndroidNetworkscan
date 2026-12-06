@@ -22,8 +22,8 @@ android {
         // 34: NsdManager.registerServiceInfoCallback (parallel mDNS resolve) without legacy fallback code
         minSdk = 34
         targetSdk = 36
-        versionCode = 2026120603
-        versionName = "0.1.2"
+        versionCode = 2026120604
+        versionName = "0.2.0"
         // In-app update: latest GitHub release of this repository
         buildConfigField("String", "UPDATE_API", "\"https://api.github.com/repos/rolfwalker71-commits/AndroidNetworkscan/releases/latest\"")
     }
@@ -69,10 +69,12 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
 }

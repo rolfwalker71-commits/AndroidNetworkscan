@@ -57,7 +57,7 @@ Fritz!Box 5530 Fiber, FRITZ!OS 257.08.25 (zuerst im Emulator getestet, Zugriff �
 
 ## Befehle
 
-Gradle ohne Android Studio. Java 21 (Temurin), Android-SDK unter `~/Library/Android/sdk` (`local.properties`).
+Unter Windows (Git Bash) findet `scripts/build-apk.sh` das JDK von Android Studio selbst, das SDK liegt unter `C:/Users/rolf/Android/Sdk`. Auf dem Mac: Gradle ohne Android Studio. Java 21 (Temurin), Android-SDK unter `~/Library/Android/sdk` (`local.properties`).
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 21)
@@ -71,7 +71,7 @@ sh scripts/release.sh 2026120602 "Was ist neu"   # bauen, committen, taggen, pus
 - UI-Sprache Deutsch (Schweizer Schreibweise, nie «ß»). Datum `dd.MM.yyyy`, Zeit `HH:mm`, Zahlen de-CH.
 - `versionCode` = `yyyymmddNN` in `app/build.gradle.kts`. APK-Asset `Netzwerkscan-<Version>-<versionCode>.apk` (die App liest den versionCode daraus), dazu `icon.png` am Release.
 - Update-Mechanismus über GitHub-Releases (`update/`, PackageInstaller); Repo muss öffentlich bleiben.
-- Signierung: `networkscan-release.jks` + `keystore.properties` lokal, in `.gitignore`. Eigener Schlüssel, nicht der von Sysinfo. Er darf nie ersetzt werden, sonst lassen sich bestehende Installationen nicht mehr aktualisieren. Sicherungskopie ausserhalb des Repos anlegen.
+- Signierung: `networkscan-release.jks` + `keystore.properties` lokal, in `.gitignore`. Eigener Schlüssel, nicht der von Sysinfo. Er darf nie ersetzt werden, sonst lassen sich bestehende Installationen nicht mehr aktualisieren. Sicherungskopie ausserhalb des Repos anlegen. **Seit 0.5.0 (13.12.2026) neuer Schlüssel** unter `C:\Users\rolf\Android\keys\networkscan\` (auf dem PC war der alte vom Mac nicht da): Installationen bis 0.4.1 müssen einmal deinstalliert werden. Gebaut wird jetzt auf dem PC.
 - Router-Passwort nur verschlüsselt im Android Keystore (`SecretStore`), nie im Bericht, nie in Logs. Das Router-Zertifikat wird per Trust-on-first-use gepinnt (`TofuTrust`), Logins laufen nur über HTTPS. Klartext-HTTP ist nur für UPnP-Beschreibungen im LAN erlaubt (`usesCleartextTraffic`), und es werden nur Beschreibungs-URLs verfolgt, die auf die antwortende IP zeigen.
 - Der Bericht kürzt MAC-Adressen standardmässig (`aa:bb:cc:xx:xx:xx`); die externe IPv4 der Fritz!Box wird nur klassifiziert (öffentlich/CGNAT/privat), nicht ausgegeben.
 - Alles ist nur lesend: kein Schreiben auf Router oder Geräte (Wake-on-LAN käme später, nur auf ausdrückliche Aktion).

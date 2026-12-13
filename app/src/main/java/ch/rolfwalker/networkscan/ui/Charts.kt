@@ -93,7 +93,7 @@ fun LineChart(
                 drawPath(fillPath, Brush.verticalGradient(listOf(colors[0].copy(alpha = 0.35f), Color.Transparent)))
             }
             // lost samples: a small mark on the baseline
-            s.forEachIndexed { i, v -> if (v == null) drawCircle(Color(0xFFE53935), 3.dp.toPx(), Offset(x(i), y(minY))) }
+            s.forEachIndexed { i, v -> if (v == null) drawCircle(Status.bad, 3.dp.toPx(), Offset(x(i), y(minY))) }
         }
     }
 }
@@ -103,7 +103,7 @@ fun LineChart(
 fun Gauge(
     value: Float, min: Float, max: Float, text: String, sub: String = "",
     modifier: Modifier = Modifier.size(200.dp),
-    low: Color = MaterialTheme.colorScheme.error, mid: Color = Color(0xFFFFB300), high: Color = Color(0xFF43A047),
+    low: Color = MaterialTheme.colorScheme.error, mid: Color = Status.warn, high: Color = Status.good,
 ) {
     val f by animateFloatAsState(((value - min) / (max - min)).coerceIn(0f, 1f), tween(500), label = "gauge")
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
@@ -146,8 +146,8 @@ fun Radar(running: Boolean, blips: List<Pair<Float, Float>>, modifier: Modifier 
             val alpha = if (running) 1f - since / 360f * 0.75f else 1f
             val rr = Math.toRadians(deg.toDouble())
             val p = Offset(c.x + (cos(rr) * rad * r).toFloat(), c.y + (sin(rr) * rad * r).toFloat())
-            drawCircle(Color(0xFF43A047).copy(alpha = alpha), 5.dp.toPx(), p)
-            if (abs(since) < 25f && running) drawCircle(Color(0xFF43A047).copy(alpha = 0.3f), 10.dp.toPx(), p)
+            drawCircle(Status.good.copy(alpha = alpha), 5.dp.toPx(), p)
+            if (abs(since) < 25f && running) drawCircle(Status.good.copy(alpha = 0.3f), 10.dp.toPx(), p)
         }
     }
 }

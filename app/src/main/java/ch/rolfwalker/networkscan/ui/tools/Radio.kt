@@ -28,10 +28,11 @@ import ch.rolfwalker.networkscan.tools.Radio
 import ch.rolfwalker.networkscan.ui.*
 import kotlinx.coroutines.delay
 
-private val GOOD = Color(0xFF43A047)
-private val WARN = Color(0xFFFFB300)
-private val BAD = Color(0xFFE53935)
-private val PALETTE = listOf(Color(0xFF29B6F6), Color(0xFFFF7043), Color(0xFF66BB6A), Color(0xFFAB47BC), Color(0xFFFFCA28), Color(0xFF26C6DA), Color(0xFFEC407A), Color(0xFF9CCC65))
+private val GOOD = Status.good
+private val WARN = Status.warn
+private val BAD = Status.bad
+// muted, but still distinguishable in the channel chart
+private val PALETTE = listOf(Color(0xFF3F8F86), Color(0xFFC9805A), Color(0xFF6C86B0), Color(0xFF8E7AA8), Color(0xFFB99A4A), Color(0xFF5E9E6E), Color(0xFFB56E84), Color(0xFF7D8F96))
 private fun f1(v: Double) = String.format(swiss, "%.1f", v)
 private fun rssiColor(r: Int) = when { r >= -60 -> GOOD; r >= -75 -> WARN; else -> BAD }
 
@@ -66,7 +67,8 @@ fun WifiTool(model: AppModel) {
         if (scanned) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("2,4 GHz", "5 GHz", "6 GHz").forEach { b -> FilterChip(band == b, { band = b }, label = { Text("$b (${aps.count { it.band == b }})") }) }
+                    val bands = listOf("2,4 GHz", "5 GHz", "6 GHz")
+                    Choices(bands.map { b -> "$b (${aps.count { it.band == b }})" }, bands.indexOf(band), { band = bands[it] })
                 }
             }
             if (inBand.isNotEmpty()) {
@@ -144,9 +146,9 @@ fun SignalTool(model: AppModel) {
     ToolPage {
         item { Note("Starte die Messung und gehe mit dem Handy durchs Haus: So findest du Funklöcher und den besten Platz für den Router oder einen Mesh-Repeater.") }
         item {
-            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Gauge((rssi ?: -100).toFloat(), -100f, -30f, rssi?.let { "$it" } ?: "–", rssi?.let { "dBm · ${Radio.quality(it)}" } ?: "dBm", Modifier.size(220.dp))
-            } }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Gauge((rssi ?: -100).toFloat(), -100f, -30f, rssi?.let { "$it" } ?: "–", rssi?.let { "dBm · ${Radio.quality(it)}" } ?: "dBm", Modifier.size(260.dp))
+            }
         }
         item { StartStop(run, "Messung starten") {
             series = emptyList()

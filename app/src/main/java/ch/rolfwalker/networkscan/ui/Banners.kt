@@ -29,13 +29,13 @@ import ch.rolfwalker.networkscan.probe.LocalNet
 
 /** Android 17 blocks the home network until the "local network" permission is granted; shown only while it is missing. */
 @Composable
-fun LocalNetBanner() {
+fun LocalNetBanner(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     var granted by remember { mutableStateOf(LocalNet.granted(ctx)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = LocalNet.granted(ctx) }
     LifecycleResumeEffect(Unit) { granted = LocalNet.granted(ctx); onPauseOrDispose { } }
     if (granted) return
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Zugriff aufs lokale Netz nötig", style = MaterialTheme.typography.titleMedium)
             Text(

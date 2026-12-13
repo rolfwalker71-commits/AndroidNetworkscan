@@ -4,9 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,22 +32,19 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.Locale
 
-private val GOOD = Color(0xFF43A047)
-private val WARN = Color(0xFFFFB300)
-private val BAD = Color(0xFFE53935)
+private val GOOD = Status.good
+private val WARN = Status.warn
+private val BAD = Status.bad
 
 private fun f1(v: Double) = String.format(swiss, "%.1f", v)
 fun lightFor(ms: Double?, goodBelow: Double = 40.0, warnBelow: Double = 120.0) = when { ms == null -> BAD; ms < goodBelow -> GOOD; ms < warnBelow -> WARN; else -> BAD }
 
 @Composable
-private fun QuickTargets(model: AppModel, onPick: (String) -> Unit) {
+private fun QuickTargets(model: AppModel, current: String, onPick: (String) -> Unit) {
     val ctx = LocalContext.current
     val gw = remember { NetInfo.snapshot(ctx).gateway?.hostAddress }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        gw?.let { AssistChip(onClick = { onPick(it) }, label = { Text("Router") }) }
-        AssistChip(onClick = { onPick("1.1.1.1") }, label = { Text("Cloudflare") })
-        AssistChip(onClick = { onPick("8.8.8.8") }, label = { Text("Google DNS") })
-    }
+    val targets = listOfNotNull(gw?.let { "Router" to it }, "Cloudflare" to "1.1.1.1", "Google DNS" to "8.8.8.8")
+    Choices(targets.map { it.first }, targets.indexOfFirst { it.second == current.trim() }, { onPick(targets[it].second) })
 }
 
 @Composable
@@ -71,7 +65,7 @@ fun PingTool(model: AppModel) {
     ToolPage {
         item { LocalNetBanner() }
         item { TargetField(model, target, { target = it }, enabled = !run.running) }
-        item { QuickTargets(model) { target = it } }
+        item { QuickTargets(model, target) { if (!run.running) target = it } }
         item { GeoLine(rememberGeoHost(target.trim().takeIf { run.running || samples.isNotEmpty() }, samples.isEmpty())) }
         item {
             StartStop(run, "Ping starten", enabled = target.isNotBlank()) {
@@ -87,7 +81,13 @@ fun PingTool(model: AppModel) {
                 }
             }
         }
-        item { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
+        item { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(samples.lastOrNull()?.let { f1(it.toDouble()) } ?: "–", style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.primary)
+                Text(" ms", Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                if (run.running) Pill("läuft", Modifier.padding(bottom = 6.dp))
+            }
             LineChart(listOf(samples.takeLast(60)), listOf(MaterialTheme.colorScheme.primary), window = 60, labelFormat = { "${it.toInt()} ms" })
             if (via.isNotEmpty()) Note("Messung über $via" + if (via != "ICMP") " (ICMP ist hier gesperrt, darum wird ein TCP-Verbindungsaufbau gemessen)" else "")
         } } }
@@ -123,7 +123,7 @@ fun TracerouteTool(model: AppModel) {
     ToolPage {
         item { LocalNetBanner() }
         item { TargetField(model, target, { target = it }, "Ziel (IP oder Domain)", !run.running) }
-        item { QuickTargets(model) { target = it } }
+        item { QuickTargets(model, target) { if (!run.running) target = it } }
         item {
             StartStop(run, "Route verfolgen", enabled = target.isNotBlank()) {
                 hops = emptyList()
@@ -198,13 +198,7 @@ fun PortScanTool(model: AppModel) {
         item { LocalNetBanner() }
         item { TargetField(model, target, { target = it }, enabled = !run.running) }
         item { GeoLine(rememberGeoHost(target.trim().takeIf { total > 0 }, total)) }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Häufige (${Net.COMMON_PORTS.size})", "1–1024", "Eigener Bereich").forEachIndexed { i, l ->
-                    FilterChip(mode == i, { mode = i }, label = { Text(l) }, enabled = !run.running)
-                }
-            }
-        }
+        item { Choices(listOf("Häufige (${Net.COMMON_PORTS.size})", "1–1024", "Bereich"), mode, { mode = it }, enabled = !run.running) }
         if (mode == 2) item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(from, { from = it.filter(Char::isDigit).take(5) }, Modifier.weight(1f), label = { Text("von") }, singleLine = true)
@@ -301,7 +295,7 @@ fun LatencyTool(model: AppModel) {
                     SparkLine(hist, color, Modifier.weight(1f).height(36.dp))
                     Text(if (!seen) "–" else last?.let { "${f1(it.toDouble())} ms" } ?: "keine Antwort", Modifier.widthIn(min = 64.dp), style = MaterialTheme.typography.titleSmall)
                     IconButton(onClick = { targets = targets.filter { it.second != host }; store.save(targets) }, enabled = !run.running) {
-                        Icon(Icons.Default.Delete, contentDescription = "Entfernen")
+                        Icon(Glyph.trash, contentDescription = "Entfernen")
                     }
                 }
             }
@@ -312,7 +306,7 @@ fun LatencyTool(model: AppModel) {
                 FilledTonalIconButton(onClick = {
                     val h = newHost.trim()
                     if (h.isNotEmpty() && targets.none { it.second == h }) { targets = targets + ((model.inv.devices.firstOrNull { it.ip == h }?.displayName ?: h) to h); store.save(targets); newHost = "" }
-                }, enabled = newHost.isNotBlank() && !run.running) { Icon(Icons.Default.Add, contentDescription = "Hinzufügen") }
+                }, enabled = newHost.isNotBlank() && !run.running) { Icon(Glyph.add, contentDescription = "Hinzufügen") }
             }
         }
         item { Note("Ampel: grün unter 40 ms, gelb unter 120 ms, rot darüber oder keine Antwort. Gemessen alle 2 Sekunden, solange der Bildschirm offen ist.") }

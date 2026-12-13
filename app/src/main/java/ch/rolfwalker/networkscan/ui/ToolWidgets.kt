@@ -1,6 +1,9 @@
 package ch.rolfwalker.networkscan.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,8 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,7 +46,7 @@ fun TargetField(model: AppModel, value: String, onValue: (String) -> Unit, label
         OutlinedTextField(
             value, onValue, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, enabled = enabled,
             trailingIcon = {
-                if (devices.isNotEmpty()) IconButton(onClick = { open = true }, enabled = enabled) { Icon(Icons.Default.ArrowDropDown, contentDescription = "Gerät wählen") }
+                if (devices.isNotEmpty()) IconButton(onClick = { open = true }, enabled = enabled) { Icon(Glyph.down, contentDescription = "Gerät wählen") }
             },
         )
         DropdownMenu(open, { open = false }) {
@@ -58,18 +59,19 @@ fun TargetField(model: AppModel, value: String, onValue: (String) -> Unit, label
 
 @Composable
 fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleMedium)
+    Column(
+        modifier.clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 10.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(value, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 fun StatRow(vararg stats: Pair<String, String>) {
-    Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            stats.forEach { (l, v) -> Stat(l, v) }
-        }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        stats.forEach { (l, v) -> Stat(l, v, Modifier.weight(1f)) }
     }
 }
 

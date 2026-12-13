@@ -27,6 +27,7 @@ Spätere Ausbaustufen: Room-Inventar mit eigenen Namen und «zuerst/zuletzt gese
 - 0.4.0: **Widgets** (`widget/Widgets.kt`): Latenz (Router + 1.1.1.1) und Wake-on-LAN (bis 3 Favoriten); `updatePeriodMillis=0`, gemessen wird nur auf Tipp.
 - 0.4.0: **Länderflaggen** (`tools/Geo.kt`): ipwho.is liefert das Land öffentlicher Adressen (private nie), per Schalter in der Tools-Übersicht abschaltbar. Bei Anycast (1.1.1.1) ist es das Registrierungsland.
 - 0.4.0: `assets/oui.tsv` ist da (40 347 Hersteller aus Wiresharks `manuf`, `scripts/oui-from-manuf.py`; die IEEE-Quelle lehnt Skripte ab).
+- 13.12.2026: **Umbau auf Material You** (`ui/Theme.kt`, `ui/Kit.kt`, `ui/Icons.kt`): keine TopAppBar, grosse Titel, Standort als Knopf, segmentierte Listen, «Scannen» als Knopf unten rechts, alle 16 Tools auf einer Seite, Diagnose als Unterseite der Einstellungen, Länderflaggen-Schalter dort. Grafiken im flachen Linienstil (Stil C); Bilder der Tool-Gruppen entfernt.
 - Im Emulator erscheinen die NAT-Adressen 10.0.2.x als Geräte «ohne MAC»: Eigenheit des Emulators, nicht des Codes.
 
 Version 0.1.0 war ein **Probe** (wie «Bluetooth-Test» in Sysinfo): Er zeigt, was im echten Netz auf dem Zielgerät (Galaxy S25+, Android 17) antwortet, und liefert einen kopierbaren Bericht inkl. Auswertung «was sehen die Scans von dem, was die Fritz!Box kennt». Nach dem Bericht entschieden wir über den Umfang der eigentlichen App.

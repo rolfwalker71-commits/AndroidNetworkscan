@@ -1,8 +1,12 @@
 package ch.rolfwalker.networkscan.ui.tools
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import ch.rolfwalker.networkscan.ui.Glyph
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
@@ -52,8 +56,11 @@ fun rememberRunner(): Runner {
 
 @Composable
 fun StartStop(runner: Runner, start: String, stop: String = "Stopp", enabled: Boolean = true, onStart: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (runner.running) FilledTonalButton(onClick = { runner.stop() }) { Text(stop) }
-        else Button(onClick = onStart, enabled = enabled) { Text(start) }
+    val size = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+    if (runner.running) FilledTonalButton(onClick = { runner.stop() }, modifier = size) {
+        Icon(Glyph.stop, null); Spacer(Modifier.width(8.dp)); Text(stop, style = MaterialTheme.typography.titleMedium)
+    }
+    else Button(onClick = onStart, enabled = enabled, modifier = size) {
+        Icon(Glyph.play, null); Spacer(Modifier.width(8.dp)); Text(start, style = MaterialTheme.typography.titleMedium)
     }
 }

@@ -15,6 +15,8 @@ import ch.rolfwalker.networkscan.inventory.Wol
 import ch.rolfwalker.networkscan.probe.NetInfo
 import ch.rolfwalker.networkscan.tools.TabList
 import ch.rolfwalker.networkscan.tools.probeMs
+import ch.rolfwalker.networkscan.ui.Status
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -41,7 +43,7 @@ class LatencyWidget : AppWidgetProvider() {
         const val ACTION = "ch.rolfwalker.networkscan.widget.MEASURE"
         private fun prefs(ctx: Context) = ctx.getSharedPreferences("widget_latency", Context.MODE_PRIVATE)
 
-        private fun color(ms: Double?) = when { ms == null -> Color.parseColor("#E53935"); ms < 40 -> Color.parseColor("#43A047"); ms < 120 -> Color.parseColor("#FFB300"); else -> Color.parseColor("#E53935") }
+        private fun color(ms: Double?) = (when { ms == null -> Status.bad; ms < 40 -> Status.good; ms < 120 -> Status.warn; else -> Status.bad }).toArgb()
         private fun text(ms: Double?, has: Boolean) = if (!has) "–" else ms?.let { String.format(Locale.GERMAN, "%.0f ms", it) } ?: "keine Antwort"
 
         fun render(ctx: Context, mgr: AppWidgetManager, id: Int, busy: Boolean) {

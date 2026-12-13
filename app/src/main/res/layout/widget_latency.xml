@@ -26,6 +26,9 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:layout_marginEnd="3dp"
+            android:background="@drawable/widget_tile"
+            android:padding="10dp"
             android:orientation="vertical">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Router" android:textColor="@color/widget_text_dim" android:textSize="12sp" />
             <TextView android:id="@+id/w_router" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="–" android:textSize="20sp" android:textStyle="bold" />
@@ -35,6 +38,9 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:layout_marginStart="3dp"
+            android:background="@drawable/widget_tile"
+            android:padding="10dp"
             android:orientation="vertical">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Internet" android:textColor="@color/widget_text_dim" android:textSize="12sp" />
             <TextView android:id="@+id/w_net" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="–" android:textSize="20sp" android:textStyle="bold" />

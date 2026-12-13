@@ -3,9 +3,6 @@ package ch.rolfwalker.networkscan.ui.tools
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -116,7 +113,7 @@ fun WolTool(model: AppModel) {
             Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) { Text(n, style = MaterialTheme.typography.titleSmall); Text(m, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
                 FilledTonalButton(onClick = { scope.launch { msg = "$n: " + model.wake(m) } }) { Text("Aufwecken") }
-                IconButton(onClick = { favs = favs.filter { it.second != m }; store.save(favs); WolWidget.refreshAll(ctx) }) { Icon(Icons.Default.Delete, contentDescription = "Entfernen") }
+                IconButton(onClick = { favs = favs.filter { it.second != m }; store.save(favs); WolWidget.refreshAll(ctx) }) { Icon(Glyph.trash, contentDescription = "Entfernen") }
             } }
         }
         if (msg.isNotEmpty()) item { Note(msg) }
@@ -130,7 +127,7 @@ fun WolTool(model: AppModel) {
         item { OutlinedTextField(mac, { mac = it }, Modifier.fillMaxWidth(), label = { Text("MAC-Adresse (aa:bb:cc:dd:ee:ff)") }, singleLine = true, isError = mac.isNotBlank() && normalizeMac(mac) == null) }
         item { Button(onClick = {
             normalizeMac(mac)?.let { m -> favs = favs.filter { it.second != m } + (name.ifBlank { m } to m); store.save(favs); WolWidget.refreshAll(ctx); name = ""; mac = "" }
-        }, enabled = normalizeMac(mac) != null) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Als Favorit speichern") } }
+        }, enabled = normalizeMac(mac) != null) { Icon(Glyph.add, null); Spacer(Modifier.width(8.dp)); Text("Als Favorit speichern") } }
     }
 }
 

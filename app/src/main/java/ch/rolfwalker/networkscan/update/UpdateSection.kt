@@ -8,6 +8,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import ch.rolfwalker.networkscan.ui.Avatar
+import ch.rolfwalker.networkscan.ui.EntryRow
+import ch.rolfwalker.networkscan.ui.Glyph
+import ch.rolfwalker.networkscan.ui.Segment
 import kotlinx.coroutines.launch
 
 /**
@@ -25,6 +29,16 @@ fun UpdateSection(modifier: Modifier = Modifier, alwaysShow: Boolean = false) {
     val st = Updater.state
     val active = st is Updater.State.Available || st is Updater.State.Downloading || st is Updater.State.Installing || st is Updater.State.Failed
     if (!active && !alwaysShow) return
+    if (!active && st !is Updater.State.Checking) {
+        Segment(0, 1, modifier) {
+            EntryRow(
+                "App ist aktuell", "Version ${Updater.currentVersion}",
+                lead = { Avatar(Glyph.update, container = MaterialTheme.colorScheme.primaryContainer, tint = MaterialTheme.colorScheme.onPrimaryContainer) },
+                trail = { FilledTonalButton(onClick = { scope.launch { Updater.check(ctx, force = true) } }) { Text("Prüfen") } },
+            )
+        }
+        return
+    }
 
     fun start(r: Updater.Release) {
         if (!Updater.canInstall(ctx)) Updater.openInstallPermission(ctx) else scope.launch { Updater.downloadAndInstall(ctx, r) }
@@ -70,10 +84,7 @@ fun UpdateSection(modifier: Modifier = Modifier, alwaysShow: Boolean = false) {
                     Spacer(Modifier.width(10.dp))
                     Text("Suche nach Updates …")
                 }
-                else -> {
-                    Text("Diese Version ist aktuell.", style = MaterialTheme.typography.bodyMedium)
-                    OutlinedButton(onClick = { scope.launch { Updater.check(ctx, force = true) } }) { Text("Nach Update suchen") }
-                }
+                else -> {}
             }
         }
     }

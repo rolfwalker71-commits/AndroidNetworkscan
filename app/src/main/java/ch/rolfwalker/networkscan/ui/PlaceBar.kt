@@ -1,11 +1,6 @@
 package ch.rolfwalker.networkscan.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,22 +13,26 @@ import ch.rolfwalker.networkscan.inventory.Place
 
 /** Place switcher (home, office, hotel …) with a hint when the phone is in a network the app does not know yet. */
 @Composable
-fun PlaceBar(model: AppModel, modifier: Modifier = Modifier) {
+fun PlaceHeader(model: AppModel, title: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<Place?>(null) }   // edit existing
     var creating by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) { model.refreshNetwork(); onPauseOrDispose { } }
 
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
-                AssistChip(
-                    onClick = { menu = true },
-                    label = { Text(model.place.name) },
-                    leadingIcon = { Icon(Icons.Default.LocationOn, null, Modifier.size(18.dp)) },
-                    trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, Modifier.size(18.dp)) },
-                    enabled = !model.scanning,
-                )
+                FilledTonalButton(
+                    onClick = { menu = true }, enabled = !model.scanning,
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                ) {
+                    Icon(Glyph.pin, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(model.place.name)
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Glyph.down, "Standort wechseln", Modifier.size(18.dp))
+                }
                 DropdownMenu(menu, { menu = false }) {
                     model.book.places.forEach { p ->
                         DropdownMenuItem(
@@ -42,15 +41,14 @@ fun PlaceBar(model: AppModel, modifier: Modifier = Modifier) {
                         )
                     }
                     HorizontalDivider()
-                    DropdownMenuItem(text = { Text("Neuer Standort …") }, leadingIcon = { Icon(Icons.Default.Add, null) }, onClick = { menu = false; creating = true })
-                    DropdownMenuItem(text = { Text("Standort bearbeiten …") }, leadingIcon = { Icon(Icons.Default.Edit, null) }, onClick = { menu = false; dialog = model.place })
+                    DropdownMenuItem(text = { Text("Neuer Standort …") }, leadingIcon = { Icon(Glyph.add, null) }, onClick = { menu = false; creating = true })
+                    DropdownMenuItem(text = { Text("Standort bearbeiten …") }, leadingIcon = { Icon(Glyph.settings, null) }, onClick = { menu = false; dialog = model.place })
                 }
             }
-            Text(
-                if (model.place.router) "mit Fritz!Box" else "ohne Router-Abfrage",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Spacer(Modifier.weight(1f))
+            actions()
         }
+        ScreenTitle(title)
         when (val h = model.netHint) {
             is AppModel.NetHint.Unknown -> HintCard(
                 "Neues Netzwerk (${h.net.substringBefore('|')})",

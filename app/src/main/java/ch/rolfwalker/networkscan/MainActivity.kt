@@ -4,18 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,21 +25,22 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.ArrowBack
-import ch.rolfwalker.networkscan.ui.PlaceBar
-import androidx.compose.foundation.layout.Column
 import ch.rolfwalker.networkscan.ui.tools.ToolId
 import ch.rolfwalker.networkscan.ui.tools.ToolsScreen
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.text.input.VisualTransformation
 import ch.rolfwalker.networkscan.inventory.Inventory
+import ch.rolfwalker.networkscan.tools.Geo
+import ch.rolfwalker.networkscan.ui.AppTheme
+import ch.rolfwalker.networkscan.ui.Avatar
+import ch.rolfwalker.networkscan.ui.EntryRow
+import ch.rolfwalker.networkscan.ui.Glyph
+import ch.rolfwalker.networkscan.ui.ScreenTitle
+import ch.rolfwalker.networkscan.ui.SectionLabel
+import ch.rolfwalker.networkscan.ui.Segment
+import ch.rolfwalker.networkscan.ui.SegmentGroup
 import ch.rolfwalker.networkscan.probe.*
 import ch.rolfwalker.networkscan.ui.Cards
 import ch.rolfwalker.networkscan.ui.DevicesScreen
@@ -67,40 +61,24 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         CrashLog.install(applicationContext)
         setContent {
-            val dark = isSystemInDarkTheme()
-            val ctx = LocalContext.current
-            MaterialTheme(colorScheme = if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)) {
-                Surface(Modifier.fillMaxSize()) { AppRoot(model) }
-            }
+            AppTheme { Surface(Modifier.fillMaxSize()) { AppRoot(model) } }
         }
     }
 }
 
 private enum class Tab(val title: String, val icon: ImageVector) {
-    DEVICES("Geräte", Icons.Default.Home),
-    TOPOLOGY("Topologie", Icons.Default.Share),
-    TOOLS("Tools", Icons.Default.Build),
-    SETTINGS("Einstellungen", Icons.Default.Settings),
+    DEVICES("Geräte", Glyph.devices),
+    TOPOLOGY("Topologie", Glyph.tree),
+    TOOLS("Tools", Glyph.tools),
+    SETTINGS("Einstellungen", Glyph.settings),
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppRoot(model: AppModel) {
     val ctx = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Tab.DEVICES) }
     var tool by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(when { tab == Tab.SETTINGS -> "Einstellungen & Diagnose"; tab == Tab.TOOLS && tool != null -> ToolId.valueOf(tool!!).title; tab == Tab.TOOLS -> "Netzwerktools"; else -> "Netzwerkscan" }) },
-                navigationIcon = { if (tab == Tab.TOOLS && tool != null) IconButton(onClick = { tool = null }) { Icon(Icons.Default.ArrowBack, contentDescription = "Zurück") } },
-                actions = {
-                    if (tab == Tab.DEVICES && model.inv.devices.isNotEmpty()) {
-                        IconButton(onClick = { shareCsv(ctx, model.inv) }) { Icon(Icons.Default.Send, contentDescription = "CSV teilen") }
-                    }
-                },
-            )
-        },
         bottomBar = {
             NavigationBar {
                 Tab.entries.forEach { t ->
@@ -109,15 +87,12 @@ private fun AppRoot(model: AppModel) {
             }
         },
     ) { pad ->
-        Column(Modifier.padding(pad)) {
-            if (tab == Tab.DEVICES || tab == Tab.TOPOLOGY) PlaceBar(model)
-            val body = Modifier.weight(1f)
-            when (tab) {
-                Tab.DEVICES -> DevicesScreen(model, body)
-                Tab.TOPOLOGY -> TopologyScreen(model, body)
-                Tab.TOOLS -> ToolsScreen(model, body, tool) { tool = it }
-                Tab.SETTINGS -> SettingsScreen(model, body)
-            }
+        val body = Modifier.padding(pad)
+        when (tab) {
+            Tab.DEVICES -> DevicesScreen(model, body) { shareCsv(ctx, model.inv) }
+            Tab.TOPOLOGY -> TopologyScreen(model, body)
+            Tab.TOOLS -> ToolsScreen(model, body, tool) { tool = it }
+            Tab.SETTINGS -> SettingsScreen(model, body)
         }
     }
 }
@@ -152,6 +127,8 @@ private class StepState {
     var ms by mutableLongStateOf(0)
 }
 
+private enum class Login(val title: String) { HOST("Router-Adresse"), USER("Benutzer"), PASS("Passwort") }
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsScreen(model: AppModel, modifier: Modifier = Modifier) {
@@ -165,6 +142,10 @@ private fun SettingsScreen(model: AppModel, modifier: Modifier = Modifier) {
     var maskMac by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var gatewayHint by remember { mutableStateOf("") }
+    var diagnose by rememberSaveable { mutableStateOf(false) }
+    var privacy by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Login?>(null) }
+    remember { Geo.load(ctx) }
 
     val steps = remember { Step.entries.associateWith { StepState() } }
     val found = remember { mutableStateMapOf<Step, Set<String>>() }
@@ -216,92 +197,168 @@ private fun SettingsScreen(model: AppModel, modifier: Modifier = Modifier) {
         }
     }
 
-    run {
-        LazyColumn(
-            modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+    BackHandler(diagnose) { diagnose = false }
+
+    if (!diagnose) {
+        LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { ScreenTitle("Einstellungen") }
             item { UpdateSection(alwaysShow = true) }
-            crash?.let { trace ->
-                item {
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Letzter Absturz", style = MaterialTheme.typography.titleMedium)
-                            SelectionContainer {
-                                Text(trace.take(2500), fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = {
-                                    ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Netzwerkscan-Absturz", trace))
-                                }) { Text("Kopieren") }
-                                OutlinedButton(onClick = { CrashLog.clear(); crash = null }) { Text("Verwerfen") }
-                            }
-                        }
-                    }
+            if (crash != null) item {
+                Segment(0, 1, onClick = { diagnose = true }, color = MaterialTheme.colorScheme.errorContainer) {
+                    EntryRow("Letzter Absturz", "In der Diagnose ansehen", lead = { Avatar(Glyph.bug) }, trail = { Icon(Glyph.right, null) })
                 }
             }
             item { LocalNetBanner() }
-            item { Cards.Privacy() }
+            item { SectionLabel("Fritz!Box-Zugang") }
             item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Fritz!Box-Zugang", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Optional. In der Fritz!Box «Zugriff für Anwendungen» aktivieren und einen eigenen Benutzer mit minimalen Rechten anlegen. " +
-                                "Das Passwort bleibt auf diesem Gerät (Android Keystore) und erscheint nie im Bericht.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        OutlinedTextField(host, { host = it }, Modifier.fillMaxWidth(), label = { Text("Router-Adresse") }, singleLine = true,
-                            supportingText = { if (gatewayHint.isNotEmpty()) Text("Gateway dieses Netzes: $gatewayHint") })
-                        OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Benutzer") }, singleLine = true)
-                        OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Passwort") }, singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                SegmentGroup {
+                    Segment(0, 3, onClick = { editing = Login.HOST }) {
+                        EntryRow(host.ifBlank { "Nicht eingetragen" }, "Router-Adresse" + if (gatewayHint.isNotEmpty()) " · Gateway: $gatewayHint" else "", lead = { Avatar(Glyph.router) })
+                    }
+                    Segment(1, 3, onClick = { editing = Login.USER }) {
+                        EntryRow(user.ifBlank { "Nicht eingetragen" }, "Benutzer", lead = { Avatar(Glyph.person) })
+                    }
+                    Segment(2, 3, onClick = { editing = Login.PASS }) {
+                        EntryRow(if (pass.isEmpty()) "Nicht eingetragen" else "••••••••", if (keepPass) "Passwort, verschlüsselt gemerkt" else "Passwort, wird nicht gemerkt", lead = { Avatar(Glyph.lock) })
+                    }
+                }
+            }
+            item {
+                Text(
+                    "Optional. In der Fritz!Box «Zugriff für Anwendungen» aktivieren und einen eigenen Benutzer mit minimalen Rechten anlegen.",
+                    Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            item { SectionLabel("Anzeige") }
+            item {
+                Segment(0, 1) {
+                    EntryRow(
+                        "Länderflaggen",
+                        "Bei Ping, DNS und Co. Dafür fragt die App ipwho.is nach öffentlichen Adressen. Bei Anycast (1.1.1.1) zählt das Registrierungsland.",
+                        subLines = 5, lead = { Avatar(Glyph.flag) }, trail = { Switch(Geo.enabled, { Geo.setEnabled(ctx, it) }) },
+                    )
+                }
+            }
+            item { SectionLabel("Mehr") }
+            item {
+                SegmentGroup {
+                    Segment(0, 2, onClick = { diagnose = true }) {
+                        EntryRow("Diagnose und Bericht", "Schritt für Schritt testen", lead = { Avatar(Glyph.bug) }, trail = { Icon(Glyph.right, null) })
+                    }
+                    Segment(1, 2, onClick = { privacy = true }) {
+                        EntryRow("Datenschutz", "Deine Daten bleiben bei dir", lead = { Avatar(Glyph.shield) }, trail = { Icon(Glyph.right, null) })
+                    }
+                }
+            }
+            item { Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.padding(16.dp), style = MaterialTheme.typography.labelSmall) }
+        }
+    } else {
+        Column(modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton(onClick = { diagnose = false }) { Icon(Glyph.back, contentDescription = "Zurück") }
+                Text("Diagnose und Bericht", style = MaterialTheme.typography.titleLarge)
+            }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                crash?.let { trace ->
+                    item {
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Letzter Absturz", style = MaterialTheme.typography.titleMedium)
+                                SelectionContainer {
+                                    Text(trace.take(2500), fontFamily = FontFamily.Monospace, fontSize = 10.sp, lineHeight = 13.sp)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = {
+                                        ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Netzwerkscan-Absturz", trace))
+                                    }) { Text("Kopieren") }
+                                    OutlinedButton(onClick = { CrashLog.clear(); crash = null }) { Text("Verwerfen") }
+                                }
+                            }
+                        }
+                    }
+                }
+                item { LocalNetBanner() }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { launchSteps(Step.entries.toList()) }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                            Text(if (busy) "Läuft …" else "Alles testen")
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Step.entries.forEach { s ->
+                                OutlinedButton(onClick = { launchSteps(listOf(s)) }, enabled = !busy) { Text(s.title.substringBefore(" (").substringBefore(" /")) }
+                            }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(keepPass, { keepPass = it })
+                            Checkbox(maskMac, { maskMac = it })
+                            Text("MAC-Adressen im Bericht kürzen", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                val text = buildReport(steps, found, maskMac)
+                                ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Netzwerkscan-Bericht", text))
+                            }) { Text("Bericht kopieren") }
+                            OutlinedButton(onClick = { FritzProbe.forgetPins(ctx) }) { Text("Zertifikat vergessen") }
+                        }
+                    }
+                }
+                val sum = summary(found)
+                if (sum.isNotEmpty()) item {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Auswertung", style = MaterialTheme.typography.titleMedium)
+                            SelectionContainer { Column { sum.forEach { Text(it, style = MaterialTheme.typography.bodySmall) } } }
+                        }
+                    }
+                }
+                items(Step.entries.toList()) { step -> StepCard(step, steps.getValue(step)) }
+                item { Cards.HowScanWorks() }
+                item { Cards.Topology() }
+                item { Text("Schritt für Schritt testen, was im Netz antwortet. Der Bericht lässt sich kopieren.", style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+    }
+
+    if (privacy) {
+        ModalBottomSheet(onDismissRequest = { privacy = false }) {
+            Column(Modifier.padding(16.dp).navigationBarsPadding()) { Cards.Privacy() }
+        }
+    }
+
+    editing?.let { field ->
+        var value by remember(field) { mutableStateOf(when (field) { Login.HOST -> host.ifBlank { gatewayHint }; Login.USER -> user; Login.PASS -> pass }) }
+        var keep by remember(field) { mutableStateOf(keepPass) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text(field.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value, { value = it }, Modifier.fillMaxWidth(), singleLine = true,
+                        visualTransformation = if (field == Login.PASS) PasswordVisualTransformation() else VisualTransformation.None,
+                        keyboardOptions = if (field == Login.PASS) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
+                    )
+                    if (field == Login.PASS) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(keep, { keep = it })
                             Text("Passwort verschlüsselt merken", style = MaterialTheme.typography.bodyMedium)
                         }
+                        Text("Das Passwort bleibt auf diesem Gerät (Android Keystore) und erscheint nie im Bericht.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
-            }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { launchSteps(Step.entries.toList()) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (busy) "Läuft …" else "Alles testen")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    when (field) {
+                        Login.HOST -> host = value
+                        Login.USER -> user = value
+                        Login.PASS -> { pass = value; keepPass = keep }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Step.entries.forEach { s ->
-                            OutlinedButton(onClick = { launchSteps(listOf(s)) }, enabled = !busy) { Text(s.title.substringBefore(" (").substringBefore(" /")) }
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(maskMac, { maskMac = it })
-                        Text("MAC-Adressen im Bericht kürzen", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            val text = buildReport(steps, found, maskMac)
-                            ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Netzwerkscan-Bericht", text))
-                        }) { Text("Bericht kopieren") }
-                        OutlinedButton(onClick = { FritzProbe.forgetPins(ctx) }) { Text("Zertifikat vergessen") }
-                    }
-                }
-            }
-            val sum = summary(found)
-            if (sum.isNotEmpty()) item {
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Auswertung", style = MaterialTheme.typography.titleMedium)
-                        SelectionContainer { Column { sum.forEach { Text(it, style = MaterialTheme.typography.bodySmall) } } }
-                    }
-                }
-            }
-            items(Step.entries.toList()) { step -> StepCard(step, steps.getValue(step)) }
-            item { Cards.HowScanWorks() }
-            item { Cards.Topology() }
-            item { Text("Diagnose: Schritt für Schritt testen, was im Netz antwortet. Der Bericht lässt sich kopieren.", style = MaterialTheme.typography.bodySmall) }
-            item { Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.labelSmall) }
-        }
+                    model.saveCreds()
+                    editing = null
+                }) { Text("Speichern") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Abbrechen") } },
+        )
     }
 }
 
